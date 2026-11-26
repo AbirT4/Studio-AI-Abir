@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isSignedIn() &&
+        request.auth.uid == uid &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        isBoundedStr(data.uid, 1, 128) &&
+        isBoundedStr(data.email, 3, 200) &&
+        isBoundedStr(data.displayName, 0, 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudioWorkspace(data, uid) {
+      return data.keys().hasAll(['ownerUid', 'shopName', 'tagline', 'address', 'phone', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'shopName', 'tagline', 'address', 'phone', 'createdAt', 'updatedAt']) &&
+        data.ownerUid == uid &&
+        data.ownerUid == request.auth.uid &&
+        isBoundedStr(data.ownerUid, 1, 128) &&
+        isBoundedStr(data.shopName, 1, 140) &&
+        isBoundedStr(data.tagline, 0, 200) &&
+        isBoundedStr(data.address, 0, 260) &&
+        isBoundedStr(data.phone, 0, 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerRecord(data, uid, customerId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'fullName', 'fatherName', 'motherName',
+          'dob', 'nidNo', 'phone', 'address', 'bloodGroup', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'fullName', 'fatherName', 'motherName',
+          'dob', 'nidNo', 'phone', 'address', 'bloodGroup', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == customerId &&
+        isValidId(data.id) &&
+        data.ownerUid == uid &&
+        data.ownerUid == request.auth.uid &&
+        isBoundedStr(data.ownerUid, 1, 128) &&
+        isBoundedStr(data.fullName, 1, 140) &&
+        isBoundedStr(data.fatherName, 0, 140) &&
+        isBoundedStr(data.motherName, 0, 140) &&
+        isBoundedStr(data.dob, 0, 32) &&
+        isBoundedStr(data.nidNo, 0, 40) &&
+        isBoundedStr(data.phone, 0, 40) &&
+        isBoundedStr(data.address, 0, 300) &&
+        isBoundedStr(data.bloodGroup, 0, 16) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvoiceRecord(data, uid, invoiceId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'invoiceNo', 'clientCreatedAt', 'customerName',
+          'customerPhone', 'items', 'subtotal', 'discount', 'total', 'paid', 'due',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'invoiceNo', 'clientCreatedAt', 'customerName',
+          'customerPhone', 'items', 'subtotal', 'discount', 'total', 'paid', 'due',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == invoiceId &&
+        isValidId(data.id) &&
+        data.ownerUid == uid &&
+        data.ownerUid == request.auth.uid &&
+        isBoundedStr(data.ownerUid, 1, 128) &&
+        isBoundedStr(data.invoiceNo, 1, 40) &&
+        isBoundedStr(data.clientCreatedAt, 1, 48) &&
+        isBoundedStr(data.customerName, 1, 140) &&
+        isBoundedStr(data.customerPhone, 0, 40) &&
+        data.items is list &&
+        data.items.size() >= 1 &&
+        data.items.size() <= 50 &&
+        data.items[0] is map &&
+        data.items[0].keys().hasAll(['id', 'name', 'rate', 'qty']) &&
+        data.subtotal is number &&
+        data.discount is number &&
+        data.total is number &&
+        data.paid is number &&
+        data.due is number &&
+        data.paymentMethod in ['Cash', 'bKash', 'Nagad'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiCreationRecord(data, uid, creationId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'kind', 'model', 'title', 'prompt', 'summary', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'kind', 'model', 'title', 'prompt', 'summary', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == creationId &&
+        isValidId(data.id) &&
+        data.ownerUid == uid &&
+        data.ownerUid == request.auth.uid &&
+        isBoundedStr(data.ownerUid, 1, 128) &&
+        data.kind in ['image', 'video', 'chat', 'transcribe', 'search'] &&
+        isBoundedStr(data.model, 1, 80) &&
+        isBoundedStr(data.title, 1, 160) &&
+        isBoundedStr(data.prompt, 0, 4000) &&
+        isBoundedStr(data.summary, 0, 12000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profile (PII strictly owner-only)
+    match /users/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid && isValidId(uid);
+      allow list: if false;
+      allow create: if isVerifiedOwner(uid) &&
+        isValidId(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(uid) &&
+        isValidId(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+    }
+
+    // 2. Studio Workspace + Subcollections
+    match /studios/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid && isValidId(uid);
+      allow list: if false;
+      allow create: if isVerifiedOwner(uid) &&
+        isValidId(uid) &&
+        isValidStudioWorkspace(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(uid) &&
+        isValidId(uid) &&
+        isValidStudioWorkspace(incoming(), uid) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'tagline', 'address', 'phone', 'updatedAt']);
+      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && request.auth.uid == uid && isValidId(customerId);
+        allow list: if isSignedIn() && request.auth.uid == uid && existing().ownerUid == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) &&
+          isValidId(customerId) &&
+          isValidCustomerRecord(incoming(), uid, customerId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid) &&
+          isValidId(customerId) &&
+          isValidCustomerRecord(incoming(), uid, customerId) &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'fatherName', 'motherName', 'dob', 'nidNo',
+            'phone', 'address', 'bloodGroup', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidId(customerId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isSignedIn() && request.auth.uid == uid && isValidId(invoiceId);
+        allow list: if isSignedIn() && request.auth.uid == uid && existing().ownerUid == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) &&
+          isValidId(invoiceId) &&
+          isValidInvoiceRecord(incoming(), uid, invoiceId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid) &&
+          isValidId(invoiceId) &&
+          isValidInvoiceRecord(incoming(), uid, invoiceId) &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().clientCreatedAt == existing().clientCreatedAt &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerName', 'customerPhone', 'items', 'subtotal', 'discount',
+            'total', 'paid', 'due', 'paymentMethod', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidId(invoiceId);
+      }
+
+      match /aiCreations/{creationId} {
+        allow get: if isSignedIn() && request.auth.uid == uid && isValidId(creationId);
+        allow list: if isSignedIn() && request.auth.uid == uid && existing().ownerUid == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) &&
+          isValidId(creationId) &&
+          isValidAiCreationRecord(incoming(), uid, creationId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid) &&
+          isValidId(creationId) &&
+          isValidAiCreationRecord(incoming(), uid, creationId) &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'prompt', 'summary', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(creationId);
+      }
+    }
+  }
+}
