@@ -16,6 +16,7 @@ import {
   compressToTargetSize,
   imageToCanvas,
   loadImageElement,
+  optimizeImageForGemini,
   removeBackgroundSmart,
 } from '../../utils/imageProcessing';
 import {
@@ -120,7 +121,9 @@ export const TeletalkResizerModule: React.FC<TeletalkResizerModuleProps> = ({
     const img = sigImgRef.current;
     if (!img) return;
     const baseCanvas = imageToCanvas(img, 900);
-    const cleanedDataUrl = applyScannerFilter(baseCanvas, 'magic_pro', 0, 10, 82);
+    const cleanedDataUrl = applyScannerFilter(baseCanvas, 'magic_pro', 0, 10, 82, {
+      printInkBoost: 82,
+    });
     setWhitenSig(true);
     await loadSignature(cleanedDataUrl);
   };
@@ -204,8 +207,15 @@ export const TeletalkResizerModule: React.FC<TeletalkResizerModuleProps> = ({
   ) => {
     if (!files || !files[0]) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') cb(reader.result);
+    reader.onload = async () => {
+      if (typeof reader.result === 'string') {
+        try {
+          const optimized = await optimizeImageForGemini(reader.result, 2048);
+          cb(optimized);
+        } catch {
+          cb(reader.result);
+        }
+      }
     };
     reader.readAsDataURL(files[0]);
   };

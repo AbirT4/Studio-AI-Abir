@@ -28,6 +28,7 @@ import {
   applyScannerFilter,
   createCenteredA4Box,
   detectA4DocumentCornersLocal,
+  detectUprightA4Rotation,
   exportMultiPageA4Pdf,
   insetQuadCorners,
   loadImageElement,
@@ -72,6 +73,7 @@ interface A4ScannedPage {
   orientation: A4Orientation;
   filterMode: ScannerFilterMode;
   cleanupStrength: number; // 0..100
+  printInkBoost: number; // 0..100
   brightness: number; // -40..40
   contrast: number; // -40..40
   marginMm: A4MarginMm;
@@ -106,7 +108,7 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [workspaceView, setWorkspaceView] = useState<'preview' | 'crop'>('preview');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [exportingAction, setExportingAction] = useState<'pdf-single' | 'pdf-all' | 'png' | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -118,17 +120,48 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cropBgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cropBgKeyRef = useRef<string>('');
   const loadedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const draggingRef = useRef<number | null>(null);
+  const hoverCornerRef = useRef<number | null>(null);
+  const cropRafRef = useRef<number | null>(null);
+  const warpTaskTimerRef = useRef<number | null>(null);
+  const liveCornersRef = useRef<[CornerPoint, CornerPoint, CornerPoint, CornerPoint] | null>(null);
 
   const activePage = pages.find((p) => p.id === activePageId) || pages[0] || null;
+
+  useEffect(() => {
+    if (draggingRef.current === null) {
+      liveCornersRef.current = activePage
+        ? (activePage.corners.map((p) => ({ ...p })) as [
+            CornerPoint,
+            CornerPoint,
+            CornerPoint,
+            CornerPoint,
+          ])
+        : null;
+    }
+  }, [activePage]);
+
+  useEffect(() => {
+    return () => {
+      if (cropRafRef.current !== null) {
+        window.cancelAnimationFrame(cropRafRef.current);
+      }
+      if (warpTaskTimerRef.current !== null) {
+        window.clearTimeout(warpTaskTimerRef.current);
+      }
+    };
+  }, []);
 
   // Compose a 300 DPI A4 printable sheet (2480 x 3508 px) from the filtered warped document
   const composeA4PrintSheet = useCallback(
     async (
       filteredDataUrl: string,
       marginMm: A4MarginMm,
-      orientation: A4Orientation
+      orientation: A4Orientation,
+      mimeType: 'image/jpeg' | 'image/png' = 'image/png'
     ): Promise<string> => {
       const img = await loadImageElement(filteredDataUrl);
       const sheet = document.createElement('canvas');
@@ -165,7 +198,9 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
         ctx.drawImage(img, dx, dy, dw, dh);
       }
 
-      return sheet.toDataURL('image/png');
+      return mimeType === 'image/png'
+        ? sheet.toDataURL('image/png')
+        : sheet.toDataURL('image/jpeg', 0.94);
     },
     []
   );
@@ -181,7 +216,8 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
       brightness: number,
       contrast: number,
       cleanupStrength: number,
-      marginMm: A4MarginMm
+      marginMm: A4MarginMm,
+      printInkBoost = 75
     ): Promise<{
       flattenedCanvas: HTMLCanvasElement;
       filteredUrl: string;
@@ -221,7 +257,8 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
         filterMode,
         brightness,
         contrast,
-        cleanupStrength
+        cleanupStrength,
+        { printInkBoost }
       );
       const a4SheetUrl = await composeA4PrintSheet(filteredUrl, marginMm, orientation);
 
@@ -257,16 +294,21 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
               }
             : detectA4DocumentCornersLocal(img);
 
+          const initialRotation: 0 | 180 = item.presetCorners
+            ? 0
+            : detectUprightA4Rotation(img, detected.corners, detected.orientation);
+
           const result = await processA4Page(
             img,
             detected.corners,
-            0,
+            initialRotation,
             detected.orientation,
             'magic_pro',
             0,
-            0,
+            4,
             65,
-            5
+            5,
+            75
           );
 
           createdPages.push({
@@ -276,12 +318,13 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
             imageWidth: img.naturalWidth || img.width,
             imageHeight: img.naturalHeight || img.height,
             corners: detected.corners,
-            rotation: 0,
+            rotation: initialRotation,
             orientation: detected.orientation,
             filterMode: 'magic_pro',
             cleanupStrength: 65,
+            printInkBoost: 75,
             brightness: 0,
-            contrast: 0,
+            contrast: 4,
             marginMm: 5,
             flattenedCanvas: result.flattenedCanvas,
             filteredUrl: result.filteredUrl,
@@ -335,7 +378,7 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
 
   // Re-filter active page when filter/brightness/contrast/cleanup/margin changes (fast path using cached flattenedCanvas)
   const updateActivePageSettings = useCallback(
-    async (patch: Partial<Pick<A4ScannedPage, 'filterMode' | 'cleanupStrength' | 'brightness' | 'contrast' | 'marginMm' | 'orientation'>>) => {
+    async (patch: Partial<Pick<A4ScannedPage, 'filterMode' | 'cleanupStrength' | 'printInkBoost' | 'brightness' | 'contrast' | 'marginMm' | 'orientation'>>) => {
       if (!activePage) return;
       const next: A4ScannedPage = { ...activePage, ...patch };
 
@@ -348,7 +391,8 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
         next.filterMode,
         next.brightness,
         next.contrast,
-        next.cleanupStrength
+        next.cleanupStrength,
+        { printInkBoost: next.printInkBoost }
       );
       const a4SheetUrl = await composeA4PrintSheet(
         filteredUrl,
@@ -389,7 +433,8 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
         activePage.brightness,
         activePage.contrast,
         activePage.cleanupStrength,
-        activePage.marginMm
+        activePage.marginMm,
+        activePage.printInkBoost
       );
 
       setPages((prev) =>
@@ -411,7 +456,7 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
     [activePage, processA4Page]
   );
 
-  // Interactive 4-Corner Crop Canvas Drawing + 3.2x Zoomed Magnifier Loupe
+  // Interactive 4-Corner Crop Canvas Drawing + 3.2x Zoomed Magnifier Loupe (60fps ref-driven)
   const drawCropOverlay = useCallback(() => {
     const canvas = cropCanvasRef.current;
     if (!canvas || !activePage) return;
@@ -420,19 +465,44 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
 
     const maxW = 720;
     const maxH = 620;
-    const scale = Math.min(maxW / img.width, maxH / img.height, 1);
-    const cw = Math.max(220, Math.round(img.width * scale));
-    const ch = Math.max(220, Math.round(img.height * scale));
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    const scale = Math.min(maxW / Math.max(1, natW), maxH / Math.max(1, natH), 1);
+    const cw = Math.max(220, Math.round(natW * scale));
+    const ch = Math.max(220, Math.round(natH * scale));
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
     }
 
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(img, 0, 0, cw, ch);
+    // Cache scaled photo once per page/size in offscreen buffer so drag draws blit in <0.2ms
+    const bgKey = `${activePage.id}::${cw}x${ch}`;
+    if (cropBgKeyRef.current !== bgKey || !cropBgCanvasRef.current) {
+      const bgCanvas = cropBgCanvasRef.current || document.createElement('canvas');
+      bgCanvas.width = cw;
+      bgCanvas.height = ch;
+      const bgCtx = bgCanvas.getContext('2d');
+      if (bgCtx) {
+        bgCtx.imageSmoothingEnabled = true;
+        bgCtx.imageSmoothingQuality = 'high';
+        bgCtx.drawImage(img, 0, 0, cw, ch);
+      }
+      cropBgCanvasRef.current = bgCanvas;
+      cropBgKeyRef.current = bgKey;
+    }
 
-    const pts = activePage.corners.map((p) => ({ x: p.x * cw, y: p.y * ch }));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (cropBgCanvasRef.current) {
+      ctx.drawImage(cropBgCanvasRef.current, 0, 0);
+    } else {
+      ctx.drawImage(img, 0, 0, cw, ch);
+    }
+
+    const corners = liveCornersRef.current || activePage.corners;
+    const pts = corners.map((p) => ({ x: p.x * cw, y: p.y * ch }));
+    const activeDragIdx = draggingRef.current;
+    const activeHoverIdx = hoverCornerRef.current;
 
     // Dim outer cropped region
     ctx.save();
@@ -476,10 +546,11 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
     }
     ctx.restore();
 
-    // Crisp outer polygon border
+    // Crisp outer polygon border with dual contrast
     ctx.save();
-    ctx.strokeStyle = '#F4B400';
-    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.6)';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
     ctx.lineTo(pts[1].x, pts[1].y);
@@ -487,14 +558,35 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
     ctx.lineTo(pts[3].x, pts[3].y);
     ctx.closePath();
     ctx.stroke();
+
+    ctx.strokeStyle = '#F4B400';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
     ctx.restore();
+
+    // Highlight edges connected to focused/dragged corner
+    const focusIdx = activeDragIdx ?? activeHoverIdx;
+    if (focusIdx !== null && pts[focusIdx]) {
+      const prevPt = pts[(focusIdx + 3) % 4];
+      const currPt = pts[focusIdx];
+      const nextPt = pts[(focusIdx + 1) % 4];
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(prevPt.x, prevPt.y);
+      ctx.lineTo(currPt.x, currPt.y);
+      ctx.lineTo(nextPt.x, nextPt.y);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Draggable handles
     pts.forEach((pt, idx) => {
-      const isActive = draggingIdx === idx;
+      const isActive = activeDragIdx === idx || activeHoverIdx === idx;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, isActive ? 13 : 10, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, isActive ? 13.5 : 10.5, 0, Math.PI * 2);
       ctx.fillStyle = isActive ? '#F4B400' : '#0F4C81';
       ctx.fill();
       ctx.lineWidth = 2.5;
@@ -502,18 +594,18 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
       ctx.stroke();
 
       ctx.fillStyle = isActive ? '#0f172a' : '#ffffff';
-      ctx.font = 'bold 9px sans-serif';
+      ctx.font = 'bold 9.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(CORNER_LABELS[idx], pt.x, pt.y);
+      ctx.fillText(CORNER_LABELS[idx], pt.x, pt.y + 0.5);
       ctx.restore();
     });
 
     // 3.2x Zoomed Magnifier Loupe while dragging any corner
-    if (draggingIdx !== null && pts[draggingIdx]) {
-      const activePt = pts[draggingIdx];
-      const normPt = activePage.corners[draggingIdx];
-      const loupeR = 54;
+    if (activeDragIdx !== null && pts[activeDragIdx]) {
+      const activePt = pts[activeDragIdx];
+      const normPt = corners[activeDragIdx];
+      const loupeR = 58;
       const loupeX = activePt.x < cw / 2 ? cw - loupeR - 14 : loupeR + 14;
       const loupeY = activePt.y < ch / 2 ? ch - loupeR - 14 : loupeR + 14;
 
@@ -523,10 +615,10 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
       ctx.clip();
 
       const zoom = 3.2;
-      const srcW = (loupeR * 2) / zoom / (cw / img.width);
-      const srcH = (loupeR * 2) / zoom / (ch / img.height);
-      const sx = normPt.x * img.width - srcW / 2;
-      const sy = normPt.y * img.height - srcH / 2;
+      const srcW = (loupeR * 2) / zoom / (cw / natW);
+      const srcH = (loupeR * 2) / zoom / (ch / natH);
+      const sx = normPt.x * natW - srcW / 2;
+      const sy = normPt.y * natH - srcH / 2;
 
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(loupeX - loupeR, loupeY - loupeR, loupeR * 2, loupeR * 2);
@@ -556,18 +648,29 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
       ctx.save();
       ctx.beginPath();
       ctx.arc(loupeX, loupeY, loupeR, 0, Math.PI * 2);
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.stroke();
+      ctx.lineWidth = 2.75;
       ctx.strokeStyle = '#F4B400';
       ctx.stroke();
       ctx.restore();
     }
-  }, [activePage, draggingIdx]);
+  }, [activePage]);
+
+  const scheduleCropOverlayDraw = useCallback(() => {
+    if (cropRafRef.current !== null) return;
+    cropRafRef.current = window.requestAnimationFrame(() => {
+      cropRafRef.current = null;
+      drawCropOverlay();
+    });
+  }, [drawCropOverlay]);
 
   useEffect(() => {
     if (workspaceView === 'crop' && activePage) {
       const existing = loadedImagesRef.current.get(activePage.id);
       if (existing) {
-        drawCropOverlay();
+        scheduleCropOverlayDraw();
       } else {
         loadImageElement(activePage.originalUrl)
           .then((img) => {
@@ -577,7 +680,7 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
           .catch(() => {});
       }
     }
-  }, [workspaceView, activePage, drawCropOverlay]);
+  }, [workspaceView, activePage, drawCropOverlay, scheduleCropOverlayDraw]);
 
   const getCanvasNormPoint = (
     e: React.PointerEvent<HTMLCanvasElement>
@@ -585,57 +688,124 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
     const canvas = cropCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const x = Math.max(0.005, Math.min(0.995, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0.005, Math.min(0.995, (e.clientY - rect.top) / rect.height));
+    const x = Math.max(0.005, Math.min(0.995, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const y = Math.max(0.005, Math.min(0.995, (e.clientY - rect.top) / Math.max(1, rect.height)));
     return { x, y };
   };
 
-  const handleCropPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!activePage) return;
-    const pt = getCanvasNormPoint(e);
-    if (!pt) return;
-
-    let closest = -1;
-    let minDist = 0.085;
-    activePage.corners.forEach((c, idx) => {
+  const findNearestA4Corner = (
+    pt: CornerPoint,
+    corners: [CornerPoint, CornerPoint, CornerPoint, CornerPoint],
+    rect: DOMRect
+  ): number | null => {
+    let closest: number | null = null;
+    const minSide = Math.max(1, Math.min(rect.width, rect.height));
+    // Touch-friendly 36px minimum hit target on mobile & scaled cleanly on desktop
+    let minDist = Math.max(0.085, 36 / minSide);
+    corners.forEach((c, idx) => {
       const dist = Math.hypot(c.x - pt.x, c.y - pt.y);
       if (dist < minDist) {
         minDist = dist;
         closest = idx;
       }
     });
+    return closest;
+  };
 
-    if (closest >= 0) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+  const handleCropPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!activePage || !cropCanvasRef.current) return;
+    const canvas = cropCanvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const pt = getCanvasNormPoint(e);
+    if (!pt) return;
+
+    const corners = liveCornersRef.current || activePage.corners;
+    const closest = findNearestA4Corner(pt, corners, rect);
+
+    if (closest !== null) {
+      e.preventDefault();
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
+      liveCornersRef.current = corners.map((c) => ({ ...c })) as [
+        CornerPoint,
+        CornerPoint,
+        CornerPoint,
+        CornerPoint,
+      ];
       draggingRef.current = closest;
-      setDraggingIdx(closest);
+      canvas.style.cursor = 'grabbing';
+      drawCropOverlay();
     }
   };
 
   const handleCropPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (draggingRef.current === null || !activePage) return;
+    if (!activePage || !cropCanvasRef.current) return;
+    const canvas = cropCanvasRef.current;
     const pt = getCanvasNormPoint(e);
     if (!pt) return;
 
-    const idx = draggingRef.current;
-    const nextCorners = [...activePage.corners] as [
-      CornerPoint,
-      CornerPoint,
-      CornerPoint,
-      CornerPoint,
-    ];
-    nextCorners[idx] = pt;
+    if (draggingRef.current !== null && liveCornersRef.current) {
+      liveCornersRef.current[draggingRef.current] = pt;
+      scheduleCropOverlayDraw();
+      return;
+    }
 
-    setPages((prev) =>
-      prev.map((p) => (p.id === activePage.id ? { ...p, corners: nextCorners } : p))
-    );
+    const rect = canvas.getBoundingClientRect();
+    const corners = liveCornersRef.current || activePage.corners;
+    const nextHover = findNearestA4Corner(pt, corners, rect);
+    if (nextHover !== hoverCornerRef.current) {
+      hoverCornerRef.current = nextHover;
+      canvas.style.cursor = nextHover !== null ? 'grab' : 'crosshair';
+      scheduleCropOverlayDraw();
+    }
   };
 
-  const handleCropPointerUp = async () => {
-    if (draggingRef.current === null || !activePage) return;
+  const handleCropPointerUp = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = cropCanvasRef.current;
+    if (canvas && e) {
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const wasDragging = draggingRef.current !== null;
     draggingRef.current = null;
-    setDraggingIdx(null);
-    await rewarpActivePage(activePage.corners, activePage.rotation);
+    if (canvas) {
+      canvas.style.cursor = hoverCornerRef.current !== null ? 'grab' : 'crosshair';
+    }
+    if (cropRafRef.current !== null) {
+      window.cancelAnimationFrame(cropRafRef.current);
+      cropRafRef.current = null;
+    }
+    drawCropOverlay();
+
+    if (!wasDragging || !activePage) return;
+
+    const finalCorners = (liveCornersRef.current || activePage.corners).map((c) => ({
+      ...c,
+    })) as [CornerPoint, CornerPoint, CornerPoint, CornerPoint];
+    const targetRot = activePage.rotation;
+
+    // Commit new corner coordinates cleanly, then run perspective warp after 1 animation frame so pointer release never freezes
+    setPages((prev) =>
+      prev.map((p) => (p.id === activePage.id ? { ...p, corners: finalCorners } : p))
+    );
+    setIsProcessing(true);
+    if (warpTaskTimerRef.current !== null) {
+      window.clearTimeout(warpTaskTimerRef.current);
+    }
+    warpTaskTimerRef.current = window.setTimeout(() => {
+      warpTaskTimerRef.current = null;
+      void rewarpActivePage(finalCorners, targetRot).finally(() => {
+        setIsProcessing(false);
+      });
+    }, 16);
   };
 
   // Crop Toolbar Helpers
@@ -647,8 +817,13 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
       loadedImagesRef.current.set(activePage.id, img);
     }
     const detected = detectA4DocumentCornersLocal(img);
-    await rewarpActivePage(detected.corners, 0, detected.orientation);
-    setStatusMessage('Re-detected A4 document borders automatically.');
+    const rot = detectUprightA4Rotation(img, detected.corners, detected.orientation);
+    await rewarpActivePage(detected.corners, rot, detected.orientation);
+    setStatusMessage(
+      rot
+        ? `Re-detected A4 document borders & auto-flipped ${rot}° upright.`
+        : 'Re-detected A4 document borders automatically.'
+    );
   };
 
   const handleRotate90 = async () => {
@@ -760,7 +935,8 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
   };
 
   // Download Single or Multi-Page A4 PDF
-  const handleDownloadPdf = (allPages: boolean) => {
+  const handleDownloadPdf = async (allPages: boolean) => {
+    if (exportingAction) return;
     const urls = allPages
       ? pages.map((p) => p.a4SheetUrl).filter((u): u is string => Boolean(u))
       : activePage?.a4SheetUrl
@@ -768,19 +944,35 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
         : [];
     if (urls.length === 0) return;
 
-    const filename =
-      allPages && urls.length > 1
-        ? `A4_Scanned_Document_${urls.length}_Pages.pdf`
-        : `${(activePage?.name || 'A4_Scan').replace(/\s+/g, '_')}_A4.pdf`;
-    exportMultiPageA4Pdf(urls, filename);
+    setExportingAction(allPages ? 'pdf-all' : 'pdf-single');
+    try {
+      const filename =
+        allPages && urls.length > 1
+          ? `A4_Scanned_Document_${urls.length}_Pages.pdf`
+          : `${(activePage?.name || 'A4_Scan').replace(/\s+/g, '_')}_A4.pdf`;
+      await exportMultiPageA4Pdf(urls, filename);
+    } finally {
+      setExportingAction(null);
+    }
   };
 
-  const handleDownloadPng = () => {
-    if (!activePage?.a4SheetUrl) return;
-    downloadDataUrl(
-      activePage.a4SheetUrl,
-      `${activePage.name.replace(/\s+/g, '_')}_A4_300DPI.png`
-    );
+  const handleDownloadPng = async () => {
+    if (!activePage?.filteredUrl || exportingAction) return;
+    setExportingAction('png');
+    try {
+      const pngSheetUrl = await composeA4PrintSheet(
+        activePage.filteredUrl,
+        activePage.marginMm,
+        activePage.orientation,
+        'image/png'
+      );
+      downloadDataUrl(
+        pngSheetUrl,
+        `${activePage.name.replace(/\s+/g, '_')}_A4_300DPI.png`
+      );
+    } finally {
+      setExportingAction(null);
+    }
   };
 
   return (
@@ -1138,18 +1330,19 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
                 </div>
 
                 {/* Interactive Draggable 4-Corner Canvas */}
-                <div className="flex flex-1 items-center justify-center overflow-hidden rounded-lg bg-slate-950/70 p-2">
+                <div className="flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950/80 p-2 shadow-inner">
                   <canvas
                     ref={cropCanvasRef}
                     onPointerDown={handleCropPointerDown}
                     onPointerMove={handleCropPointerMove}
                     onPointerUp={handleCropPointerUp}
                     onPointerCancel={handleCropPointerUp}
-                    className="max-h-[560px] max-w-full touch-none cursor-crosshair rounded"
+                    className="max-h-[560px] max-w-full touch-none select-none cursor-crosshair rounded"
                   />
                 </div>
                 <p className="mt-2 text-center text-[11px] text-slate-400">
                   Drag any corner handle (TL, TR, BR, BL) — a 3.2× magnifier loupe appears for exact border alignment.
+                  {isProcessing ? ' Updating A4 sheet...' : ''}
                 </p>
               </div>
             )}
@@ -1169,14 +1362,15 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
                     void updateActivePageSettings({
                       filterMode: 'magic_pro',
                       cleanupStrength: 85,
+                      printInkBoost: 88,
                       brightness: 0,
-                      contrast: 6,
+                      contrast: 8,
                     })
                   }
                   className="inline-flex items-center gap-1 rounded-md bg-[#0F4C81]/10 px-2.5 py-1 text-[11px] font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer"
                 >
                   <Sparkles className="h-3 w-3" />
-                  Deep Shadow &amp; Stain Clean
+                  Deep Clean &amp; Dark Ink
                 </button>
               </div>
 
@@ -1234,7 +1428,7 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
                           cleanupStrength: Number(e.target.value),
                         })
                       }
-                      className="mt-1 w-full accent-[#0F4C81]"
+                      className="studio-slider mt-1.5 w-full bg-slate-200 dark:bg-slate-700"
                     />
                   </div>
                 )}
@@ -1260,7 +1454,7 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
                         brightness: Number(e.target.value),
                       })
                     }
-                    className="mt-1 w-full accent-[#0F4C81]"
+                    className="studio-slider mt-1.5 w-full bg-slate-200 dark:bg-slate-700"
                   />
                 </div>
 
@@ -1285,7 +1479,30 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
                         contrast: Number(e.target.value),
                       })
                     }
-                    className="mt-1 w-full accent-[#0F4C81]"
+                    className="studio-slider mt-1.5 w-full bg-slate-200 dark:bg-slate-700"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Print Ink Density (কালি গাঢ়)
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-[#0F4C81] dark:text-[#F4B400]">
+                      {activePage.printInkBoost}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activePage.printInkBoost}
+                    onChange={(e) =>
+                      void updateActivePageSettings({
+                        printInkBoost: Number(e.target.value),
+                      })
+                    }
+                    className="studio-slider mt-1.5 w-full bg-slate-200 dark:bg-slate-700"
                   />
                 </div>
               </div>
@@ -1369,33 +1586,48 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={!activePage.a4SheetUrl}
-                    onClick={() => handleDownloadPdf(false)}
+                    disabled={!activePage.a4SheetUrl || Boolean(exportingAction)}
+                    onClick={() => void handleDownloadPdf(false)}
                     className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
                   >
-                    <FileDown className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Current Page PDF
+                    {exportingAction === 'pdf-single' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                    {exportingAction === 'pdf-single' ? 'Creating PDF...' : 'Current Page PDF'}
                   </button>
 
                   <button
                     type="button"
-                    disabled={!activePage.a4SheetUrl}
-                    onClick={handleDownloadPng}
+                    disabled={!activePage.a4SheetUrl || Boolean(exportingAction)}
+                    onClick={() => void handleDownloadPng()}
                     className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
                   >
-                    <Download className="h-3.5 w-3.5 text-[#0F4C81] dark:text-[#F4B400]" />
-                    Save 300 DPI PNG
+                    {exportingAction === 'png' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F4C81] dark:text-[#F4B400]" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 text-[#0F4C81] dark:text-[#F4B400]" />
+                    )}
+                    {exportingAction === 'png' ? 'Saving PNG...' : 'Save 300 DPI PNG'}
                   </button>
                 </div>
 
                 {pages.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => handleDownloadPdf(true)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 cursor-pointer"
+                    disabled={Boolean(exportingAction)}
+                    onClick={() => void handleDownloadPdf(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-55 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 cursor-pointer"
                   >
-                    <FileDown className="h-3.5 w-3.5" />
-                    Download All {pages.length} Pages as Single A4 PDF
+                    {exportingAction === 'pdf-all' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5" />
+                    )}
+                    {exportingAction === 'pdf-all'
+                      ? `Creating ${pages.length}-Page PDF...`
+                      : `Download All ${pages.length} Pages as Single A4 PDF`}
                   </button>
                 )}
               </div>
@@ -1406,8 +1638,8 @@ export const A4DocumentScannerModule: React.FC<A4DocumentScannerModuleProps> = (
 
       {/* Live Camera Capture Modal */}
       {cameraOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <div className="studio-overlay-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs">
+          <div className="studio-modal-enter w-full max-w-xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <Camera className="h-4 w-4 text-[#F4B400]" />

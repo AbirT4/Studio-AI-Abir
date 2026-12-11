@@ -148,4 +148,22 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     emailVerified: true,
     expectedResult: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Non-admin attempting to list own hidden activityLogs',
+    operation: 'list',
+    path: '/users/uidA/activityLogs',
+    actorUid: 'uidA',
+    emailVerified: true,
+    expectedResult: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'User attempting to delete own activityLog audit record',
+    operation: 'delete',
+    path: '/users/uidA/activityLogs/log_1',
+    actorUid: 'uidA',
+    emailVerified: true,
+    expectedResult: 'PERMISSION_DENIED',
+  },
 ];

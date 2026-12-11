@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<!-- saved from url=(0034)https://shopy.liveblog365.com/?i=1 -->
+<html lang="en-US"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
+<link rel="profile" href="https://gmpg.org/xfn/11">
+
+<!-- ============================================ -->
+<!-- DOMAIN LOCK & CONSOLE PROTECTION             -->
+<!-- ============================================ -->
+<script>
+(function(){
+  // ১. ডোমেইন লক (allowed domains injected from WordPress settings)
+  var _0xAllowed = ["shopy.liveblog365.com","smartstudiobd.blogspot.com","smartstudio.free.nf","localhost","127.0.0.1"];
+  var _0xHost = (window.location.hostname || "").toLowerCase().replace(/^www\./,"");
+  var _0xOk = _0xAllowed.some(function(d){ return _0xHost === d || _0xHost.endsWith("."+d); });
+  if(!_0xOk){
+    document.documentElement.innerHTML = "";
+    window.location.replace("https://shopy.liveblog365.com/");
+    throw new Error("Unauthorized");
+  }
+
+  // ২. কনসোল প্রোটেকশন — DevTools খুললে সতর্কবার্তা
+  var _0xDevOpen = false;
+  var _0xThresh = 160;
+  setInterval(function(){
+    var _0xW = window.outerWidth - window.innerWidth;
+    var _0xH = window.outerHeight - window.innerHeight;
+    if(_0xW > _0xThresh || _0xH > _0xThresh){
+      if(!_0xDevOpen){
+        _0xDevOpen = true;
+        console.clear();
+        console.log("%c⛔ সতর্কতা!", "color:red;font-size:32px;font-weight:bold;");
+        console.log("%cএই কনসোলে কিছু পেস্ট করবেন না। এটি আপনার তথ্য চুরি করতে পারে।","color:#e11d48;font-size:15px;font-weight:bold;");
+        console.log("%cSmart Studio BD — Unauthorized access detected.","color:#94a3b8;font-size:12px;");
+      }
+    } else {
+      _0xDevOpen = false;
+    }
+  }, 1000);
+
+  // ৩. কনসোল মেথড ওভাররাইড (লগ দেখা কঠিন করা)
+  var _0xNoop = function(){};
+  try {
+    if(_0xHost !== "localhost" && _0xHost !== "127.0.0.1"){
+      var _0xC = window.console;
+      _0xC._log = _0xC.log;
+      _0xC.log = _0xNoop;
+      _0xC.debug = _0xNoop;
+      _0xC.info = _0xNoop;
+    }
+  } catch(e){}
+
+  // ৪. Right-click প্রতিরোধ
+  document.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+  // ৫. কিছু DevTools শর্টকাট বন্ধ
+  document.addEventListener("keydown", function(e){
+    if(e.keyCode === 123) { e.preventDefault(); return false; } // F12
+    if(e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) { e.preventDefault(); return false; } // Ctrl+Shift+I/J/C
+    if(e.ctrlKey && e.keyCode === 85) { e.preventDefault(); return false; } // Ctrl+U
+  });
+})();
+</script>
+
+<style>
+  body { font-family: "Inter", "SolaimanLipi", sans-serif; background-color: #f0f9ff; color: #0c1a2e; }
+  .font-bangla { font-family: "SolaimanLipi", "Inter", sans-serif; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #f0f9ff; }
+  ::-webkit-scrollbar-thumb { background: #bae6fd; border-radius: 4px; border: 2px solid #f0f9ff; }
+  ::-webkit-scrollbar-thumb:hover { background: #7dd3fc; }
+  *:focus-visible { outline: 2px solid #0284c7; outline-offset: 2px; }
+  @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  .fade-in { animation: fadeInUp 0.4s ease forwards; }
+  .custom-rich-text h2 { font-size: 1.5em; font-weight: 800; margin-top: 1em; margin-bottom: 0.5em; }
+  .custom-rich-text h3 { font-size: 1.25em; font-weight: 700; margin-top: 1em; margin-bottom: 0.5em; }
+  .custom-rich-text p { margin-bottom: 0.5em; }
+  .custom-rich-text a { color: #0284c7; text-decoration: underline; }
+  .custom-rich-text ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 0.5em; }
+  .custom-rich-text ol { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 0.5em; }
+  .custom-rich-text b, .custom-rich-text strong { font-weight: bold; }
+  .custom-rich-text i, .custom-rich-text em { font-style: italic; }
+  .custom-rich-text u { text-decoration: underline; }
+  .custom-rich-text img { max-width: 100%; height: auto; border-radius: 8px; margin-top: 0.5em; }
+  .custom-rich-text font[size="1"] { font-size: 0.75rem; }
+  .custom-rich-text font[size="2"] { font-size: 0.875rem; }
+  .custom-rich-text font[size="3"] { font-size: 1rem; }
+  .custom-rich-text font[size="4"] { font-size: 1.125rem; }
+  .custom-rich-text font[size="5"] { font-size: 1.25rem; }
+  .custom-rich-text font[size="6"] { font-size: 1.5rem; }
+  .custom-rich-text font[size="7"] { font-size: 1.875rem; }
+</style>
+
+<title>Smart Studio – BD</title>
+<meta name="robots" content="max-image-preview:large">
+	<style>img:is([sizes="auto" i], [sizes^="auto," i]) { contain-intrinsic-size: 3000px 1500px }</style>
+	<link rel="dns-prefetch" href="./Smart Studio – BD_files/saved_resource">
+<link rel="dns-prefetch" href="https://www.gstatic.com/">
+<link rel="dns-prefetch" href="https://fonts.googleapis.com/">
+<link rel="dns-prefetch" href="https://fonts.maateen.me/">
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com/">
+<link rel="alternate" type="application/rss+xml" title="Smart Studio » Feed" href="https://shopy.liveblog365.com/feed/">
+<link rel="alternate" type="application/rss+xml" title="Smart Studio » Comments Feed" href="https://shopy.liveblog365.com/comments/feed/">
+<script type="text/javascript">
+/* <![CDATA[ */
+window._wpemojiSettings = {"baseUrl":"https:\/\/s.w.org\/images\/core\/emoji\/15.1.0\/72x72\/","ext":".png","svgUrl":"https:\/\/s.w.org\/images\/core\/emoji\/15.1.0\/svg\/","svgExt":".svg","source":{"concatemoji":"https:\/\/shopy.liveblog365.com\/wp-includes\/js\/wp-emoji-release.min.js?ver=6.8.1"}};
+/*! This file is auto-generated */
+!function(i,n){var o,s,e;function c(e){try{var t={supportTests:e,timestamp:(new Date).valueOf()};sessionStorage.setItem(o,JSON.stringify(t))}catch(e){}}function p(e,t,n){e.clearRect(0,0,e.canvas.width,e.canvas.height),e.fillText(t,0,0);var t=new Uint32Array(e.getImageData(0,0,e.canvas.width,e.canvas.height).data),r=(e.clearRect(0,0,e.canvas.width,e.canvas.height),e.fillText(n,0,0),new Uint32Array(e.getImageData(0,0,e.canvas.width,e.canvas.height).data));return t.every(function(e,t){return e===r[t]})}function u(e,t,n){switch(t){case"flag":return n(e,"\ud83c\udff3\ufe0f\u200d\u26a7\ufe0f","\ud83c\udff3\ufe0f\u200b\u26a7\ufe0f")?!1:!n(e,"\ud83c\uddfa\ud83c\uddf3","\ud83c\uddfa\u200b\ud83c\uddf3")&&!n(e,"\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f","\ud83c\udff4\u200b\udb40\udc67\u200b\udb40\udc62\u200b\udb40\udc65\u200b\udb40\udc6e\u200b\udb40\udc67\u200b\udb40\udc7f");case"emoji":return!n(e,"\ud83d\udc26\u200d\ud83d\udd25","\ud83d\udc26\u200b\ud83d\udd25")}return!1}function f(e,t,n){var r="undefined"!=typeof WorkerGlobalScope&&self instanceof WorkerGlobalScope?new OffscreenCanvas(300,150):i.createElement("canvas"),a=r.getContext("2d",{willReadFrequently:!0}),o=(a.textBaseline="top",a.font="600 32px Arial",{});return e.forEach(function(e){o[e]=t(a,e,n)}),o}function t(e){var t=i.createElement("script");t.src=e,t.defer=!0,i.head.appendChild(t)}"undefined"!=typeof Promise&&(o="wpEmojiSettingsSupports",s=["flag","emoji"],n.supports={everything:!0,everythingExceptFlag:!0},e=new Promise(function(e){i.addEventListener("DOMContentLoaded",e,{once:!0})}),new Promise(function(t){var n=function(){try{var e=JSON.parse(sessionStorage.getItem(o));if("object"==typeof e&&"number"==typeof e.timestamp&&(new Date).valueOf()<e.timestamp+604800&&"object"==typeof e.supportTests)return e.supportTests}catch(e){}return null}();if(!n){if("undefined"!=typeof Worker&&"undefined"!=typeof OffscreenCanvas&&"undefined"!=typeof URL&&URL.createObjectURL&&"undefined"!=typeof Blob)try{var e="postMessage("+f.toString()+"("+[JSON.stringify(s),u.toString(),p.toString()].join(",")+"));",r=new Blob([e],{type:"text/javascript"}),a=new Worker(URL.createObjectURL(r),{name:"wpTestEmojiSupports"});return void(a.onmessage=function(e){c(n=e.data),a.terminate(),t(n)})}catch(e){}c(n=f(s,u,p))}t(n)}).then(function(e){for(var t in e)n.supports[t]=e[t],n.supports.everything=n.supports.everything&&n.supports[t],"flag"!==t&&(n.supports.everythingExceptFlag=n.supports.everythingExceptFlag&&n.supports[t]);n.supports.everythingExceptFlag=n.supports.everythingExceptFlag&&!n.supports.flag,n.DOMReady=!1,n.readyCallback=function(){n.DOMReady=!0}}).then(function(){return e}).then(function(){var e;n.supports.everything||(n.readyCallback(),(e=n.source||{}).concatemoji?t(e.concatemoji):e.wpemoji&&e.twemoji&&(t(e.twemoji),t(e.wpemoji)))}))}((window,document),window._wpemojiSettings);
+/* ]]> */
+</script>
+<style id="tahefobu-frontend-inline-css" type="text/css">
+#tahefobu-header { opacity: 0; transform: none; pointer-events: none; } #tahefobu-header.tahefobu-ready { opacity: 1; pointer-events: auto; transition: opacity .25s linear; }
+</style>
+<style id="wp-emoji-styles-inline-css" type="text/css">
+
+	img.wp-smiley, img.emoji {
+		display: inline !important;
+		border: none !important;
+		box-shadow: none !important;
+		height: 1em !important;
+		width: 1em !important;
+		margin: 0 0.07em !important;
+		vertical-align: -0.1em !important;
+		background: none !important;
+		padding: 0 !important;
+	}
+</style>
+<link rel="stylesheet" id="wp-block-library-css" href="./Smart Studio – BD_files/style.min.css" type="text/css" media="all">
+<style id="classic-theme-styles-inline-css" type="text/css">
+/*! This file is auto-generated */
+.wp-block-button__link{color:#fff;background-color:#32373c;border-radius:9999px;box-shadow:none;text-decoration:none;padding:calc(.667em + 2px) calc(1.333em + 2px);font-size:1.125em}.wp-block-file__button{background:#32373c;color:#fff;text-decoration:none}
+</style>
+<style id="global-styles-inline-css" type="text/css">
+:root{--wp--preset--aspect-ratio--square: 1;--wp--preset--aspect-ratio--4-3: 4/3;--wp--preset--aspect-ratio--3-4: 3/4;--wp--preset--aspect-ratio--3-2: 3/2;--wp--preset--aspect-ratio--2-3: 2/3;--wp--preset--aspect-ratio--16-9: 16/9;--wp--preset--aspect-ratio--9-16: 9/16;--wp--preset--color--black: #000000;--wp--preset--color--cyan-bluish-gray: #abb8c3;--wp--preset--color--white: #ffffff;--wp--preset--color--pale-pink: #f78da7;--wp--preset--color--vivid-red: #cf2e2e;--wp--preset--color--luminous-vivid-orange: #ff6900;--wp--preset--color--luminous-vivid-amber: #fcb900;--wp--preset--color--light-green-cyan: #7bdcb5;--wp--preset--color--vivid-green-cyan: #00d084;--wp--preset--color--pale-cyan-blue: #8ed1fc;--wp--preset--color--vivid-cyan-blue: #0693e3;--wp--preset--color--vivid-purple: #9b51e0;--wp--preset--gradient--vivid-cyan-blue-to-vivid-purple: linear-gradient(135deg,rgba(6,147,227,1) 0%,rgb(155,81,224) 100%);--wp--preset--gradient--light-green-cyan-to-vivid-green-cyan: linear-gradient(135deg,rgb(122,220,180) 0%,rgb(0,208,130) 100%);--wp--preset--gradient--luminous-vivid-amber-to-luminous-vivid-orange: linear-gradient(135deg,rgba(252,185,0,1) 0%,rgba(255,105,0,1) 100%);--wp--preset--gradient--luminous-vivid-orange-to-vivid-red: linear-gradient(135deg,rgba(255,105,0,1) 0%,rgb(207,46,46) 100%);--wp--preset--gradient--very-light-gray-to-cyan-bluish-gray: linear-gradient(135deg,rgb(238,238,238) 0%,rgb(169,184,195) 100%);--wp--preset--gradient--cool-to-warm-spectrum: linear-gradient(135deg,rgb(74,234,220) 0%,rgb(151,120,209) 20%,rgb(207,42,186) 40%,rgb(238,44,130) 60%,rgb(251,105,98) 80%,rgb(254,248,76) 100%);--wp--preset--gradient--blush-light-purple: linear-gradient(135deg,rgb(255,206,236) 0%,rgb(152,150,240) 100%);--wp--preset--gradient--blush-bordeaux: linear-gradient(135deg,rgb(254,205,165) 0%,rgb(254,45,45) 50%,rgb(107,0,62) 100%);--wp--preset--gradient--luminous-dusk: linear-gradient(135deg,rgb(255,203,112) 0%,rgb(199,81,192) 50%,rgb(65,88,208) 100%);--wp--preset--gradient--pale-ocean: linear-gradient(135deg,rgb(255,245,203) 0%,rgb(182,227,212) 50%,rgb(51,167,181) 100%);--wp--preset--gradient--electric-grass: linear-gradient(135deg,rgb(202,248,128) 0%,rgb(113,206,126) 100%);--wp--preset--gradient--midnight: linear-gradient(135deg,rgb(2,3,129) 0%,rgb(40,116,252) 100%);--wp--preset--font-size--small: 13px;--wp--preset--font-size--medium: 20px;--wp--preset--font-size--large: 36px;--wp--preset--font-size--x-large: 42px;--wp--preset--spacing--20: 0.44rem;--wp--preset--spacing--30: 0.67rem;--wp--preset--spacing--40: 1rem;--wp--preset--spacing--50: 1.5rem;--wp--preset--spacing--60: 2.25rem;--wp--preset--spacing--70: 3.38rem;--wp--preset--spacing--80: 5.06rem;--wp--preset--shadow--natural: 6px 6px 9px rgba(0, 0, 0, 0.2);--wp--preset--shadow--deep: 12px 12px 50px rgba(0, 0, 0, 0.4);--wp--preset--shadow--sharp: 6px 6px 0px rgba(0, 0, 0, 0.2);--wp--preset--shadow--outlined: 6px 6px 0px -3px rgba(255, 255, 255, 1), 6px 6px rgba(0, 0, 0, 1);--wp--preset--shadow--crisp: 6px 6px 0px rgba(0, 0, 0, 1);}:where(.is-layout-flex){gap: 0.5em;}:where(.is-layout-grid){gap: 0.5em;}body .is-layout-flex{display: flex;}.is-layout-flex{flex-wrap: wrap;align-items: center;}.is-layout-flex > :is(*, div){margin: 0;}body .is-layout-grid{display: grid;}.is-layout-grid > :is(*, div){margin: 0;}:where(.wp-block-columns.is-layout-flex){gap: 2em;}:where(.wp-block-columns.is-layout-grid){gap: 2em;}:where(.wp-block-post-template.is-layout-flex){gap: 1.25em;}:where(.wp-block-post-template.is-layout-grid){gap: 1.25em;}.has-black-color{color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-color{color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-color{color: var(--wp--preset--color--white) !important;}.has-pale-pink-color{color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-color{color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-color{color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-color{color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-color{color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-color{color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-color{color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-color{color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-color{color: var(--wp--preset--color--vivid-purple) !important;}.has-black-background-color{background-color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-background-color{background-color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-background-color{background-color: var(--wp--preset--color--white) !important;}.has-pale-pink-background-color{background-color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-background-color{background-color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-background-color{background-color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-background-color{background-color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-background-color{background-color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-background-color{background-color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-background-color{background-color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-background-color{background-color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-background-color{background-color: var(--wp--preset--color--vivid-purple) !important;}.has-black-border-color{border-color: var(--wp--preset--color--black) !important;}.has-cyan-bluish-gray-border-color{border-color: var(--wp--preset--color--cyan-bluish-gray) !important;}.has-white-border-color{border-color: var(--wp--preset--color--white) !important;}.has-pale-pink-border-color{border-color: var(--wp--preset--color--pale-pink) !important;}.has-vivid-red-border-color{border-color: var(--wp--preset--color--vivid-red) !important;}.has-luminous-vivid-orange-border-color{border-color: var(--wp--preset--color--luminous-vivid-orange) !important;}.has-luminous-vivid-amber-border-color{border-color: var(--wp--preset--color--luminous-vivid-amber) !important;}.has-light-green-cyan-border-color{border-color: var(--wp--preset--color--light-green-cyan) !important;}.has-vivid-green-cyan-border-color{border-color: var(--wp--preset--color--vivid-green-cyan) !important;}.has-pale-cyan-blue-border-color{border-color: var(--wp--preset--color--pale-cyan-blue) !important;}.has-vivid-cyan-blue-border-color{border-color: var(--wp--preset--color--vivid-cyan-blue) !important;}.has-vivid-purple-border-color{border-color: var(--wp--preset--color--vivid-purple) !important;}.has-vivid-cyan-blue-to-vivid-purple-gradient-background{background: var(--wp--preset--gradient--vivid-cyan-blue-to-vivid-purple) !important;}.has-light-green-cyan-to-vivid-green-cyan-gradient-background{background: var(--wp--preset--gradient--light-green-cyan-to-vivid-green-cyan) !important;}.has-luminous-vivid-amber-to-luminous-vivid-orange-gradient-background{background: var(--wp--preset--gradient--luminous-vivid-amber-to-luminous-vivid-orange) !important;}.has-luminous-vivid-orange-to-vivid-red-gradient-background{background: var(--wp--preset--gradient--luminous-vivid-orange-to-vivid-red) !important;}.has-very-light-gray-to-cyan-bluish-gray-gradient-background{background: var(--wp--preset--gradient--very-light-gray-to-cyan-bluish-gray) !important;}.has-cool-to-warm-spectrum-gradient-background{background: var(--wp--preset--gradient--cool-to-warm-spectrum) !important;}.has-blush-light-purple-gradient-background{background: var(--wp--preset--gradient--blush-light-purple) !important;}.has-blush-bordeaux-gradient-background{background: var(--wp--preset--gradient--blush-bordeaux) !important;}.has-luminous-dusk-gradient-background{background: var(--wp--preset--gradient--luminous-dusk) !important;}.has-pale-ocean-gradient-background{background: var(--wp--preset--gradient--pale-ocean) !important;}.has-electric-grass-gradient-background{background: var(--wp--preset--gradient--electric-grass) !important;}.has-midnight-gradient-background{background: var(--wp--preset--gradient--midnight) !important;}.has-small-font-size{font-size: var(--wp--preset--font-size--small) !important;}.has-medium-font-size{font-size: var(--wp--preset--font-size--medium) !important;}.has-large-font-size{font-size: var(--wp--preset--font-size--large) !important;}.has-x-large-font-size{font-size: var(--wp--preset--font-size--x-large) !important;}
+:where(.wp-block-post-template.is-layout-flex){gap: 1.25em;}:where(.wp-block-post-template.is-layout-grid){gap: 1.25em;}
+:where(.wp-block-columns.is-layout-flex){gap: 2em;}:where(.wp-block-columns.is-layout-grid){gap: 2em;}
+:root :where(.wp-block-pullquote){font-size: 1.5em;line-height: 1.6;}
+</style>
+<link rel="stylesheet" id="ssbd-google-fonts-css" href="./Smart Studio – BD_files/css2" type="text/css" media="all">
+<link rel="stylesheet" id="ssbd-bangla-font-css" href="./Smart Studio – BD_files/font.css" type="text/css" media="all">
+<link rel="stylesheet" id="ssbd-fontawesome-css" href="./Smart Studio – BD_files/all.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="ssbd-style-css" href="./Smart Studio – BD_files/style.css" type="text/css" media="all">
+<link rel="stylesheet" id="ekit-widget-styles-css" href="./Smart Studio – BD_files/widget-styles.css" type="text/css" media="all">
+<link rel="stylesheet" id="ekit-responsive-css" href="./Smart Studio – BD_files/responsive.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_modal-css" href="./Smart Studio – BD_files/um-modal.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_ui-css" href="./Smart Studio – BD_files/jquery-ui.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_tipsy-css" href="./Smart Studio – BD_files/tipsy.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_raty-css" href="./Smart Studio – BD_files/um-raty.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="select2-css" href="./Smart Studio – BD_files/select2.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_fileupload-css" href="./Smart Studio – BD_files/um-fileupload.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_confirm-css" href="./Smart Studio – BD_files/um-confirm.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_datetime-css" href="./Smart Studio – BD_files/default.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_datetime_date-css" href="./Smart Studio – BD_files/default.date.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_datetime_time-css" href="./Smart Studio – BD_files/default.time.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_fonticons_ii-css" href="./Smart Studio – BD_files/fonticons-ii.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_fonticons_fa-css" href="./Smart Studio – BD_files/fonticons-fa.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_fontawesome-css" href="./Smart Studio – BD_files/um-fontawesome.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_common-css" href="./Smart Studio – BD_files/common.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_responsive-css" href="./Smart Studio – BD_files/um-responsive.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_styles-css" href="./Smart Studio – BD_files/um-styles.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_crop-css" href="./Smart Studio – BD_files/cropper.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_profile-css" href="./Smart Studio – BD_files/um-profile.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_account-css" href="./Smart Studio – BD_files/um-account.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_misc-css" href="./Smart Studio – BD_files/um-misc.min.css" type="text/css" media="all">
+<link rel="stylesheet" id="um_default_css-css" href="./Smart Studio – BD_files/um-old-default.min.css" type="text/css" media="all">
+<script type="text/javascript">
+		var elementskit = {
+			resturl: 'https://shopy.liveblog365.com/wp-json/elementskit/v1/',
+		}
+
+		</script><script type="text/javascript" src="./Smart Studio – BD_files/saved_resource" id="ssbd-tailwind-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/jquery.min.js.download" id="jquery-core-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/jquery-migrate.min.js.download" id="jquery-migrate-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-gdpr.min.js.download" id="um-gdpr-js"></script>
+<link rel="https://api.w.org/" href="https://shopy.liveblog365.com/wp-json/"><link rel="EditURI" type="application/rsd+xml" title="RSD" href="https://shopy.liveblog365.com/xmlrpc.php?rsd">
+<meta name="generator" content="WordPress 6.8.1">
+<meta name="generator" content="Elementor 3.29.2; features: e_font_icon_svg, additional_custom_breakpoints, e_local_google_fonts, e_element_cache; settings: css_print_method-external, google_font-enabled, font_display-swap">
+			<style>
+				.e-con.e-parent:nth-of-type(n+4):not(.e-lazyloaded):not(.e-no-lazyload),
+				.e-con.e-parent:nth-of-type(n+4):not(.e-lazyloaded):not(.e-no-lazyload) * {
+					background-image: none !important;
+				}
+				@media screen and (max-height: 1024px) {
+					.e-con.e-parent:nth-of-type(n+3):not(.e-lazyloaded):not(.e-no-lazyload),
+					.e-con.e-parent:nth-of-type(n+3):not(.e-lazyloaded):not(.e-no-lazyload) * {
+						background-image: none !important;
+					}
+				}
+				@media screen and (max-height: 640px) {
+					.e-con.e-parent:nth-of-type(n+2):not(.e-lazyloaded):not(.e-no-lazyload),
+					.e-con.e-parent:nth-of-type(n+2):not(.e-lazyloaded):not(.e-no-lazyload) * {
+						background-image: none !important;
+					}
+				}
+			</style>
+			<link rel="icon" href="https://shopy.liveblog365.com/wp-content/uploads/2026/08/webpage-list-150x150.png" sizes="32x32">
+<link rel="icon" href="https://shopy.liveblog365.com/wp-content/uploads/2026/08/webpage-list-300x300.png" sizes="192x192">
+<link rel="apple-touch-icon" href="https://shopy.liveblog365.com/wp-content/uploads/2026/08/webpage-list-300x300.png">
+<meta name="msapplication-TileImage" content="https://shopy.liveblog365.com/wp-content/uploads/2026/08/webpage-list-300x300.png">
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0px}.inset-y-0{top:0px;bottom:0px}.left-0{left:0px}.left-\[24px\]{left:24px}.right-0{right:0px}.top-0{top:0px}.top-40{top:10rem}.right-3{right:0.75rem}.top-3{top:0.75rem}.z-10{z-index:10}.z-50{z-index:50}.z-\[100\]{z-index:100}.z-\[150\]{z-index:150}.z-\[50\]{z-index:50}.z-\[2000\]{z-index:2000}.mx-auto{margin-left:auto;margin-right:auto}.my-1{margin-top:0.25rem;margin-bottom:0.25rem}.mb-1\.5{margin-bottom:0.375rem}.mb-2{margin-bottom:0.5rem}.mb-4{margin-bottom:1rem}.mb-5{margin-bottom:1.25rem}.mb-6{margin-bottom:1.5rem}.mb-8{margin-bottom:2rem}.ml-auto{margin-left:auto}.mr-1{margin-right:0.25rem}.mr-2{margin-right:0.5rem}.mt-0\.5{margin-top:0.125rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-4{margin-top:1rem}.mt-auto{margin-top:auto}.mb-1{margin-bottom:0.25rem}.mb-12{margin-bottom:3rem}.line-clamp-2{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.block{display:block}.inline-block{display:inline-block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.h-10{height:2.5rem}.h-14{height:3.5rem}.h-16{height:4rem}.h-2\.5{height:0.625rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-8{height:2rem}.h-\[400px\]{height:400px}.h-\[40px\]{height:40px}.h-\[500px\]{height:500px}.h-\[72px\]{height:72px}.h-full{height:100%}.h-7{height:1.75rem}.h-\[46px\]{height:46px}.min-h-screen{min-height:100vh}.w-10{width:2.5rem}.w-14{width:3.5rem}.w-16{width:4rem}.w-2\.5{width:0.625rem}.w-3\/4{width:75%}.w-4{width:1rem}.w-40{width:10rem}.w-8{width:2rem}.w-\[400px\]{width:400px}.w-\[40px\]{width:40px}.w-\[500px\]{width:500px}.w-\[90\%\]{width:90%}.w-full{width:100%}.w-7{width:1.75rem}.min-w-0{min-width:0px}.max-w-2xl{max-width:42rem}.max-w-4xl{max-width:56rem}.max-w-5xl{max-width:64rem}.max-w-\[1280px\]{max-width:1280px}.max-w-\[450px\]{max-width:450px}.max-w-\[640px\]{max-width:640px}.max-w-md{max-width:28rem}.max-w-\[200px\]{max-width:200px}.max-w-\[500px\]{max-width:500px}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-translate-y-1\/2{--tw-translate-y:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.translate-x-1\/3{--tw-translate-x:33.333333%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.scale-95{--tw-scale-x:.95;--tw-scale-y:.95;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.transform{transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes ping{75%, 100%{transform:scale(2);opacity:0}}.animate-ping{animation:ping 1s cubic-bezier(0, 0, 0.2, 1) infinite}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite}.cursor-pointer{cursor:pointer}.select-none{-webkit-user-select:none;user-select:none}.list-none{list-style-type:none}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.flex-row{flex-direction:row}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-2{gap:0.5rem}.gap-3{gap:0.75rem}.gap-3\.5{gap:0.875rem}.gap-4{gap:1rem}.gap-5{gap:1.25rem}.gap-6{gap:1.5rem}.gap-1\.5{gap:0.375rem}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.justify-self-start{justify-self:start}.justify-self-end{justify-self:end}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.whitespace-nowrap{white-space:nowrap}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-\[12px\]{border-radius:12px}.rounded-\[16px\]{border-radius:16px}.rounded-\[18px\]{border-radius:18px}.rounded-\[20px\]{border-radius:20px}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-\[1\.5px\]{border-width:1.5px}.border-b{border-bottom-width:1px}.border-b-2{border-bottom-width:2px}.border-l-4{border-left-width:4px}.border-t{border-top-width:1px}.border-b-4{border-bottom-width:4px}.border-none{border-style:none}.border-\[\#0284c7\]{--tw-border-opacity:1;border-color:rgb(2 132 199 / var(--tw-border-opacity, 1))}.border-\[\#bae6fd\]{--tw-border-opacity:1;border-color:rgb(186 230 253 / var(--tw-border-opacity, 1))}.border-\[\#e0f2fe\]{--tw-border-opacity:1;border-color:rgb(224 242 254 / var(--tw-border-opacity, 1))}.border-blue-100{--tw-border-opacity:1;border-color:rgb(219 234 254 / var(--tw-border-opacity, 1))}.border-slate-100{--tw-border-opacity:1;border-color:rgb(241 245 249 / var(--tw-border-opacity, 1))}.border-slate-200{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.border-transparent{border-color:transparent}.bg-\[\#0284c7\]{--tw-bg-opacity:1;background-color:rgb(2 132 199 / var(--tw-bg-opacity, 1))}.bg-\[\#0c1a2e\]{--tw-bg-opacity:1;background-color:rgb(12 26 46 / var(--tw-bg-opacity, 1))}.bg-\[\#0c1a2e\]\/60{background-color:rgb(12 26 46 / 0.6)}.bg-\[\#bae6fd\]{--tw-bg-opacity:1;background-color:rgb(186 230 253 / var(--tw-bg-opacity, 1))}.bg-\[\#e0f2fe\]{--tw-bg-opacity:1;background-color:rgb(224 242 254 / var(--tw-bg-opacity, 1))}.bg-\[\#f0f9ff\]{--tw-bg-opacity:1;background-color:rgb(240 249 255 / var(--tw-bg-opacity, 1))}.bg-\[\#f0f9ff\]\/50{background-color:rgb(240 249 255 / 0.5)}.bg-blue-50{--tw-bg-opacity:1;background-color:rgb(239 246 255 / var(--tw-bg-opacity, 1))}.bg-emerald-500{--tw-bg-opacity:1;background-color:rgb(16 185 129 / var(--tw-bg-opacity, 1))}.bg-red-50{--tw-bg-opacity:1;background-color:rgb(254 242 242 / var(--tw-bg-opacity, 1))}.bg-slate-100{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.bg-slate-50{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.bg-slate-50\/50{background-color:rgb(248 250 252 / 0.5)}.bg-slate-50\/80{background-color:rgb(248 250 252 / 0.8)}.bg-slate-900\/40{background-color:rgb(15 23 42 / 0.4)}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-white\/95{background-color:rgb(255 255 255 / 0.95)}.bg-blue-50\/50{background-color:rgb(239 246 255 / 0.5)}.bg-slate-200{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.bg-emerald-100{--tw-bg-opacity:1;background-color:rgb(209 250 229 / var(--tw-bg-opacity, 1))}.bg-rose-100{--tw-bg-opacity:1;background-color:rgb(255 228 230 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.from-\[\#0284c7\]{--tw-gradient-from:#0284c7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(2 132 199 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-\[\#f0f9ff\]{--tw-gradient-from:#f0f9ff var(--tw-gradient-from-position);--tw-gradient-to:rgb(240 249 255 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-amber-500{--tw-gradient-from:#f59e0b var(--tw-gradient-from-position);--tw-gradient-to:rgb(245 158 11 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-\[\#38bdf8\]{--tw-gradient-to:#38bdf8 var(--tw-gradient-to-position)}.to-red-500{--tw-gradient-to:#ef4444 var(--tw-gradient-to-position)}.to-transparent{--tw-gradient-to:transparent var(--tw-gradient-to-position)}.bg-clip-text{-webkit-background-clip:text;background-clip:text}.object-contain{object-fit:contain}.object-cover{object-fit:cover}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.p-2{padding:0.5rem}.p-2\.5{padding:0.625rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-20{padding-top:5rem;padding-bottom:5rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-3\.5{padding-top:0.875rem;padding-bottom:0.875rem}.py-4{padding-top:1rem;padding-bottom:1rem}.py-5{padding-top:1.25rem;padding-bottom:1.25rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.pb-10{padding-bottom:2.5rem}.pb-16{padding-bottom:4rem}.pb-2{padding-bottom:0.5rem}.pb-6{padding-bottom:1.5rem}.pb-8{padding-bottom:2rem}.pl-2{padding-left:0.5rem}.pl-\[64px\]{padding-left:64px}.pr-6{padding-right:1.5rem}.pt-4{padding-top:1rem}.pt-8{padding-top:2rem}.text-left{text-align:left}.text-center{text-align:center}.font-sans{font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"}.text-5xl{font-size:3rem;line-height:1}.text-\[11px\]{font-size:11px}.text-\[12px\]{font-size:12px}.text-\[13px\]{font-size:13px}.text-\[14px\]{font-size:14px}.text-\[16px\]{font-size:16px}.text-\[17px\]{font-size:17px}.text-\[18px\]{font-size:18px}.text-\[28px\]{font-size:28px}.text-\[clamp\(26px\2c 5vw\2c 50px\)\]{font-size:clamp(26px,5vw,50px)}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.text-\[15px\]{font-size:15px}.text-\[10px\]{font-size:10px}.text-\[26px\]{font-size:26px}.font-black{font-weight:900}.font-bold{font-weight:700}.font-medium{font-weight:500}.uppercase{text-transform:uppercase}.leading-\[1\.25\]{line-height:1.25}.leading-\[1\.7\]{line-height:1.7}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.leading-snug{line-height:1.375}.tracking-tight{letter-spacing:-0.025em}.tracking-wide{letter-spacing:0.025em}.tracking-widest{letter-spacing:0.1em}.text-\[\#0284c7\]{--tw-text-opacity:1;color:rgb(2 132 199 / var(--tw-text-opacity, 1))}.text-\[\#0c1a2e\]{--tw-text-opacity:1;color:rgb(12 26 46 / var(--tw-text-opacity, 1))}.text-\[\#38bdf8\]{--tw-text-opacity:1;color:rgb(56 189 248 / var(--tw-text-opacity, 1))}.text-\[\#475569\]{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-\[\#64748b\]{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-amber-400{--tw-text-opacity:1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-blue-700{--tw-text-opacity:1;color:rgb(29 78 216 / var(--tw-text-opacity, 1))}.text-emerald-600{--tw-text-opacity:1;color:rgb(5 150 105 / var(--tw-text-opacity, 1))}.text-red-500{--tw-text-opacity:1;color:rgb(239 68 68 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-700{--tw-text-opacity:1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.text-transparent{color:transparent}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-slate-800{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.text-emerald-700{--tw-text-opacity:1;color:rgb(4 120 87 / var(--tw-text-opacity, 1))}.text-rose-600{--tw-text-opacity:1;color:rgb(225 29 72 / var(--tw-text-opacity, 1))}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.opacity-0{opacity:0}.opacity-20{opacity:0.2}.opacity-50{opacity:0.5}.opacity-75{opacity:0.75}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-\[0_2px_12px_rgba\(2\2c 132\2c 199\2c 0\.06\)\]{--tw-shadow:0 2px 12px rgba(2,132,199,0.06);--tw-shadow-colored:0 2px 12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-\[0_4px_12px_rgba\(2\2c 132\2c 199\2c 0\.08\)\]{--tw-shadow:0 4px 12px rgba(2,132,199,0.08);--tw-shadow-colored:0 4px 12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-\[0_4px_12px_rgba\(2\2c 132\2c 199\2c 0\.3\)\]{--tw-shadow:0 4px 12px rgba(2,132,199,0.3);--tw-shadow-colored:0 4px 12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-\[0_4px_20px_rgba\(2\2c 132\2c 199\2c 0\.06\)\]{--tw-shadow:0 4px 20px rgba(2,132,199,0.06);--tw-shadow-colored:0 4px 20px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-\[0_2px_10px_rgba\(0\2c 0\2c 0\2c 0\.05\)\]{--tw-shadow:0 2px 10px rgba(0,0,0,0.05);--tw-shadow-colored:0 2px 10px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-\[inset_0_0_0_1px_rgba\(0\2c 0\2c 0\2c 0\.06\)\]{--tw-shadow:inset 0 0 0 1px rgba(0,0,0,0.06);--tw-shadow-colored:inset 0 0 0 1px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.outline-none{outline:2px solid transparent;outline-offset:2px}.ring-2{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}.ring-white{--tw-ring-opacity:1;--tw-ring-color:rgb(255 255 255 / var(--tw-ring-opacity, 1))}.blur-\[100px\]{--tw-blur:blur(100px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.blur-\[80px\]{--tw-blur:blur(80px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-sm{--tw-drop-shadow:drop-shadow(0 1px 1px rgb(0 0 0 / 0.05));filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-colors{transition-property:color, background-color, border-color, fill, stroke, -webkit-text-decoration-color;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, -webkit-text-decoration-color;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-opacity{transition-property:opacity;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-transform{transition-property:transform;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-200{transition-duration:200ms}.duration-300{transition-duration:300ms}.selection\:bg-\[\#bae6fd\] *::selection{--tw-bg-opacity:1;background-color:rgb(186 230 253 / var(--tw-bg-opacity, 1))}.selection\:text-\[\#0369a1\] *::selection{--tw-text-opacity:1;color:rgb(3 105 161 / var(--tw-text-opacity, 1))}.selection\:bg-\[\#bae6fd\]::selection{--tw-bg-opacity:1;background-color:rgb(186 230 253 / var(--tw-bg-opacity, 1))}.selection\:text-\[\#0369a1\]::selection{--tw-text-opacity:1;color:rgb(3 105 161 / var(--tw-text-opacity, 1))}.hover\:-translate-y-1\.5:hover{--tw-translate-y:-0.375rem;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.hover\:border-\[\#0284c7\]:hover{--tw-border-opacity:1;border-color:rgb(2 132 199 / var(--tw-border-opacity, 1))}.hover\:border-slate-200:hover{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.hover\:bg-\[\#0369a1\]:hover{--tw-bg-opacity:1;background-color:rgb(3 105 161 / var(--tw-bg-opacity, 1))}.hover\:bg-\[\#1e293b\]:hover{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.hover\:bg-\[\#e0f2fe\]:hover{--tw-bg-opacity:1;background-color:rgb(224 242 254 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-200:hover{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-50\/50:hover{background-color:rgb(248 250 252 / 0.5)}.hover\:bg-red-50:hover{--tw-bg-opacity:1;background-color:rgb(254 242 242 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-100:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-300:hover{--tw-bg-opacity:1;background-color:rgb(203 213 225 / var(--tw-bg-opacity, 1))}.hover\:text-\[\#0284c7\]:hover{--tw-text-opacity:1;color:rgb(2 132 199 / var(--tw-text-opacity, 1))}.hover\:text-red-700:hover{--tw-text-opacity:1;color:rgb(185 28 28 / var(--tw-text-opacity, 1))}.hover\:text-red-600:hover{--tw-text-opacity:1;color:rgb(220 38 38 / var(--tw-text-opacity, 1))}.hover\:shadow-\[0_16px_32px_rgba\(2\2c 132\2c 199\2c 0\.12\)\]:hover{--tw-shadow:0 16px 32px rgba(2,132,199,0.12);--tw-shadow-colored:0 16px 32px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.focus\:border-\[\#0284c7\]:focus{--tw-border-opacity:1;border-color:rgb(2 132 199 / var(--tw-border-opacity, 1))}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}.focus\:ring-2:focus{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}.focus\:ring-4:focus{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(4px + var(--tw-ring-offset-width)) var(--tw-ring-color);box-shadow:var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000)}.focus\:ring-\[\#0284c7\]\/10:focus{--tw-ring-color:rgb(2 132 199 / 0.1)}.focus\:ring-\[\#0284c7\]\/20:focus{--tw-ring-color:rgb(2 132 199 / 0.2)}.group:hover .group-hover\:scale-110{--tw-scale-x:1.1;--tw-scale-y:1.1;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.group:hover .group-hover\:text-\[\#0284c7\]{--tw-text-opacity:1;color:rgb(2 132 199 / var(--tw-text-opacity, 1))}.group:hover .group-hover\:opacity-100{opacity:1}@media (min-width: 640px){.sm\:block{display:block}.sm\:inline{display:inline}.sm\:h-20{height:5rem}.sm\:h-\[44px\]{height:44px}.sm\:h-auto{height:auto}.sm\:max-h-\[90vh\]{max-height:90vh}.sm\:w-20{width:5rem}.sm\:w-\[44px\]{width:44px}.sm\:max-w-2xl{max-width:42rem}.sm\:max-w-md{max-width:28rem}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:gap-3{gap:0.75rem}.sm\:gap-4{gap:1rem}.sm\:gap-5{gap:1.25rem}.sm\:rounded-3xl{border-radius:1.5rem}.sm\:p-4{padding:1rem}.sm\:p-6{padding:1.5rem}.sm\:px-4{padding-left:1rem;padding-right:1rem}.sm\:py-5{padding-top:1.25rem;padding-bottom:1.25rem}.sm\:text-\[13px\]{font-size:13px}.sm\:text-\[17px\]{font-size:17px}.sm\:text-\[18px\]{font-size:18px}.sm\:text-\[20px\]{font-size:20px}.sm\:text-\[36px\]{font-size:36px}.sm\:text-\[clamp\(32px\2c 5vw\2c 60px\)\]{font-size:clamp(32px,5vw,60px)}.sm\:text-\[22px\]{font-size:22px}}@media (min-width: 768px){.md\:block{display:block}.md\:flex-row{flex-direction:row}.md\:px-6{padding-left:1.5rem;padding-right:1.5rem}}@media (min-width: 1024px){.lg\:block{display:block}.lg\:grid{display:grid}.lg\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}}@media (min-width: 1280px){.xl\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}}</style><script src="./Smart Studio – BD_files/wp-emoji-release.min.js.download" defer=""></script><style id="wg-selection-styles">
+    #wg-selection-btn {
+      position: absolute;
+      z-index: 2147483647;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      animation: wg-fade-in 0.2s ease-out;
+      cursor: pointer;
+      user-select: none;
+      pointer-events: auto;
+    }
+
+    #wg-selection-btn .wg-selection-wrapper {
+      display: inline-flex;
+      padding: 3px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 90px;
+      background: #3B142A;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+
+    #wg-selection-btn:hover .wg-selection-wrapper {
+      background: #4d1a38;
+    }
+
+    #wg-selection-btn:active .wg-selection-wrapper {
+      background: #3B142A;
+    }
+
+    #wg-selection-btn .wg-selection-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: block;
+      flex-shrink: 0;
+      object-fit: cover;
+    }
+
+    @keyframes wg-fade-in {
+      from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+  </style></head>
+
+<body class="home blog wp-theme-smart-studio-bd min-h-screen flex flex-col antialiased selection:bg-[#bae6fd] selection:text-[#0369a1] elementor-default elementor-kit-9">
+
+<!-- HEADER -->
+<header class="w-full sticky top-0 z-[50] bg-white/95 backdrop-blur-md border-b border-[#bae6fd] shadow-[0_2px_12px_rgba(2,132,199,0.06)] flex flex-col items-center transition-all duration-300">
+  <div class="w-full max-w-[1280px] px-4 md:px-6 h-[72px] flex items-center justify-between gap-2 lg:grid lg:grid-cols-3">
+    <div class="flex items-center gap-2 sm:gap-3 cursor-pointer justify-self-start min-w-0" onclick="window.scrollTo(0,0)">
+      <div class="w-[40px] h-[40px] sm:w-[44px] sm:h-[44px] rounded-xl bg-gradient-to-br from-[#0284c7] to-[#38bdf8] flex items-center justify-center text-white text-lg shadow-[0_4px_12px_rgba(2,132,199,0.3)] shrink-0">
+        <i class="fa-solid fa-store"></i>
+      </div>
+      <div class="leading-tight min-w-0">
+        <div class="text-[17px] sm:text-[20px] font-black text-[#0284c7] tracking-tight truncate">Smart Studio<span class="text-[#38bdf8]">BD</span></div>
+        <div class="text-[11px] font-bold text-[#475569] uppercase tracking-widest hidden sm:block mt-0.5">ডিজিটাল স্পেস</div>
+      </div>
+    </div>
+
+        <div class="hidden lg:block"></div>
+    
+    <div class="flex items-center gap-2 sm:gap-3 justify-self-end shrink-0">
+      <div id="loadingIndicator" class="flex items-center gap-2 text-[13px] font-bold text-[#0284c7] font-bangla hidden">
+        <i class="fa-solid fa-circle-notch fa-spin"></i>
+        <span class="hidden sm:inline">লোড হচ্ছে...</span>
+      </div>
+      <button onclick="openSubmitModal()" class="text-sm font-bold px-3 sm:px-4 py-2.5 rounded-xl transition-all duration-200 bg-[#0284c7] text-white hover:bg-[#0369a1] shadow-md font-bangla flex items-center gap-2 shrink-0">
+        <i class="fa-solid fa-paper-plane"></i>
+        <span class="hidden sm:inline">সাবমিট করুন</span>
+      </button>
+          </div>
+  </div>
+
+  </header>
+
+<!-- User Submit Modal -->
+<div id="userSubmitModal" class="hidden fixed inset-0 z-50 flex items-center justify-center sm:p-4 opacity-0 transition-opacity duration-300">
+  <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeSubmitModal()"></div>
+  <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl shadow-2xl relative flex flex-col transform scale-95 transition-transform duration-300 overflow-hidden" id="userSubmitModalCard">
+    <div class="p-5 sm:p-6 border-b border-slate-100 flex justify-between items-center bg-[#f0f9ff]/50 backdrop-blur-md shrink-0">
+      <h2 class="text-[18px] font-black text-[#0c1a2e] flex items-center gap-2"><i class="fa-solid fa-paper-plane text-[#0284c7]"></i> টুল বা জব পোস্ট সাবমিট করুন</h2>
+      <button onclick="closeSubmitModal()" class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-5 sm:p-6 overflow-y-auto flex-1 font-bangla" id="submitModalBody">
+      <div class="bg-blue-50 border border-blue-100 p-4 rounded-xl mb-6 text-sm text-blue-700 font-bold">আপনার দেয়া তথ্য এডমিন রিভিউ করার পর লাইভ হবে।</div>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">পোস্টের ধরন</label>
+          <div class="flex gap-4">
+            <label class="flex items-center gap-2 cursor-pointer font-bold text-[14px]"><input type="radio" name="submitType" value="link" checked="" onchange="toggleSubmitType()" class="w-4 h-4 text-[#0284c7]"> টুল / এক্সটার্নাল লিংক</label>
+            <label class="flex items-center gap-2 cursor-pointer font-bold text-[14px]"><input type="radio" name="submitType" value="job" onchange="toggleSubmitType()" class="w-4 h-4 text-[#0284c7]"> জব পোস্ট (বিজ্ঞপ্তি)</label>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">নাম / টাইটেল <span class="text-red-500">*</span></label>
+          <input type="text" id="submitName" placeholder="যেমন: পাসপোর্ট ছবি তৈরি অথবা বানিজ্য মন্ত্রণালয়ে নিয়োগ" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+        </div>
+        <div>
+          <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">বিবরণ / সাবটাইটেল</label>
+          <input type="text" id="submitDesc" placeholder="সংক্ষিপ্ত বিবরণ" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+        </div>
+        <div id="submitLinkArea">
+          <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">টুলের লিংক (URL) <span class="text-red-500">*</span></label>
+          <input type="url" id="submitLink" placeholder="https://..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+        </div>
+        <div id="submitJobArea" class="hidden space-y-4">
+          <div>
+            <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">পদ সংখ্যা <span class="text-red-500">*</span></label>
+            <input type="text" id="submitJobPositions" placeholder="যেমন: ৫৬ জন" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+          </div>
+          <div>
+            <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">আবেদনের শেষ তারিখ <span class="text-red-500">*</span></label>
+            <input type="date" id="submitJobEndDate" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+          </div>
+          <div>
+            <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">বিজ্ঞপ্তির লিংক</label>
+            <input type="url" id="submitJobNoticeUrl" placeholder="https://..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+          </div>
+          <div>
+            <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">আবেদনের লিংক <span class="text-red-500">*</span></label>
+            <input type="url" id="submitJobApplyUrl" placeholder="https://..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+          </div>
+        </div>
+        <div>
+          <label class="block text-[12px] font-black text-slate-600 mb-1.5 border-l-4 border-[#0284c7] pl-2">আপনার নাম (ঐচ্ছিক)</label>
+          <input type="text" id="submitterName" placeholder="যিনি সাবমিট করছেন" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20 transition-all">
+        </div>
+      </div>
+    </div>
+    <div class="p-4 sm:p-6 border-t border-slate-100 bg-slate-50/80 shrink-0">
+      <button onclick="submitUserPost()" id="submitPostBtn" class="w-full bg-[#0c1a2e] hover:bg-[#1e293b] text-white font-bold py-3.5 rounded-xl transition-all shadow-md text-[16px] flex items-center justify-center gap-2">
+        <i class="fa-solid fa-paper-plane"></i> সাবমিট করুন
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<main class="flex-1 w-full flex flex-col items-center pb-16 relative overflow-hidden">
+  <div class="absolute top-0 right-0 w-[500px] h-[500px] bg-[#bae6fd] opacity-20 rounded-full blur-[100px] pointer-events-none -translate-y-1/2 translate-x-1/3"></div>
+  <div class="absolute top-40 left-0 w-[400px] h-[400px] bg-[#e0f2fe] opacity-50 rounded-full blur-[80px] pointer-events-none -translate-x-1/2"></div>
+
+<section class="w-full pt-8 pb-8 px-4 flex flex-col items-center text-center relative z-10">
+  <div class="flex flex-row items-center justify-center gap-4 cursor-pointer mb-2 hover:bg-slate-50/50 p-3 rounded-3xl transition-all border border-transparent hover:border-slate-200" ondblclick="openShopConfigModal()" title="ডাবল ক্লিক করে দোকানের নাম ও লোগো পরিবর্তন করুন">
+    <div id="shopLogoBox" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#0284c7] to-[#38bdf8] flex items-center justify-center text-white shadow-lg shrink-0 overflow-hidden relative hidden">
+      <img id="shopLogoImg" class="hidden w-full h-full object-cover absolute inset-0 z-10" src="https://shopy.liveblog365.com/?i=1">
+    </div>
+    <div id="shopNameText" class="text-[28px] sm:text-[36px] font-black text-[#0284c7] tracking-tight transition-colors leading-tight">Smart Studio<span class="text-[#38bdf8]">BD</span></div>
+  </div>
+  <h1 class="text-[clamp(26px,5vw,50px)] sm:text-[clamp(32px,5vw,60px)] font-black leading-[1.25] text-[#0c1a2e] tracking-tight mb-5 font-bangla max-w-5xl mx-auto drop-shadow-sm flex flex-wrap justify-center gap-2 sm:gap-3">
+    <span>আমার স্টুডিও হবে</span>
+    <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#0284c7] to-[#38bdf8] whitespace-nowrap">স্মার্ট ও প্রফেশনাল</span>
+  </h1>
+  <p class="text-[16px] sm:text-[18px] text-[#475569] max-w-[640px] mx-auto mb-8 leading-[1.7] font-bangla font-medium">স্টুডিও, ফটোকপি ও অনলাইন সার্ভিসের সকল ডিজিটাল টুলস এখন এক ঠিকানায়।</p>
+
+  <div id="homeBannerContainer" class="w-full max-w-2xl mx-auto mb-6 relative hidden"></div>
+
+  <div class="w-full max-w-2xl mx-auto relative flex flex-col items-center gap-4">
+    <div class="w-full relative">
+      <div class="absolute inset-y-0 left-[24px] flex items-center pointer-events-none">
+        <i class="fa-solid fa-magnifying-glass text-[#0284c7] text-[18px]"></i>
+      </div>
+      <input type="text" id="searchInput" oninput="renderApp()" placeholder="আপনার প্রয়োজনীয় সার্ভিসেস খুঁজুন..." class="w-full py-4 sm:py-5 pr-6 pl-[64px] border-2 border-[#bae6fd] hover:border-[#0284c7] focus:border-[#0284c7] focus:ring-4 focus:ring-[#0284c7]/10 rounded-[18px] text-[16px] sm:text-[17px] font-bangla outline-none transition-all shadow-[0_4px_20px_rgba(2,132,199,0.06)] bg-white text-[#0c1a2e]">
+    </div>
+    <div class="inline-flex items-center gap-2 bg-white text-[#0284c7] px-5 py-2 rounded-full text-[13px] font-black border border-[#bae6fd] shadow-[0_4px_12px_rgba(2,132,199,0.08)] font-bangla tracking-wide">
+      <span class="relative flex h-2.5 w-2.5 shrink-0">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+      </span>
+      <span><span id="toolCount">19</span><span id="heroBadgeLabel">+ প্রাইম সার্ভিসেস</span></span>
+    </div>
+  </div>
+</section>
+
+<div class="w-full max-w-[1280px] mx-auto px-4 md:px-6 mb-6">
+  <div id="homeTabsContainer" class="flex flex-wrap items-center justify-center gap-2 sm:gap-4 border-b border-[#bae6fd]"><button id="tabBtn-services" onclick="switchMainTab('services')" class="px-6 py-3 font-bold text-[16px] font-bangla border-b-4 border-[#0284c7] text-[#0284c7] transition-all"><i class="fa-solid fa-layer-group mb-1 mr-1"></i> সার্ভিসেস</button><button id="tabBtn-links" onclick="switchMainTab('links')" class="px-6 py-3 font-bold text-[16px] font-bangla border-b-4 border-transparent text-slate-500 hover:text-[#0284c7] transition-all"><i class="fa-solid fa-link mb-1 mr-1"></i> প্রয়োজনীয় লিংক</button><button id="tabBtn-downloads" onclick="switchMainTab('downloads')" class="px-6 py-3 font-bold text-[16px] font-bangla border-b-4 border-transparent text-slate-500 hover:text-[#0284c7] transition-all"><i class="fa-solid fa-download mb-1 mr-1"></i> ফাইল ডাউনলোড</button><button id="tabBtn-job" onclick="switchMainTab('job')" class="px-6 py-3 font-bold text-[16px] font-bangla border-b-4 border-transparent text-slate-500 hover:text-[#0284c7] transition-all"><i class="fa-solid fa-briefcase mb-1 mr-1"></i> সকল চাকরি</button></div>
+</div>
+
+<div class="w-full max-w-[1280px] px-4 md:px-6 pt-4 font-bangla relative z-10">
+  <div id="skeletonLoader" class="pb-10 hidden">
+    <div class="flex items-center gap-3 mb-5 mt-2 pb-2 border-b-2 border-[#e0f2fe] relative">
+      <div class="w-10 h-10 rounded-[12px] bg-[#bae6fd] animate-pulse"></div>
+      <div class="h-5 w-40 bg-[#bae6fd] rounded-full animate-pulse"></div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+      <div class="bg-white border-[1.5px] border-[#bae6fd] rounded-[20px] p-5 flex flex-col gap-3.5 animate-pulse"><div class="w-14 h-14 rounded-[16px] bg-[#e0f2fe]"></div><div class="h-5 w-3/4 bg-[#e0f2fe] rounded-full mt-2"></div></div>
+      <div class="bg-white border-[1.5px] border-[#bae6fd] rounded-[20px] p-5 flex flex-col gap-3.5 animate-pulse"><div class="w-14 h-14 rounded-[16px] bg-[#e0f2fe]"></div><div class="h-5 w-3/4 bg-[#e0f2fe] rounded-full mt-2"></div></div>
+      <div class="bg-white border-[1.5px] border-[#bae6fd] rounded-[20px] p-5 flex flex-col gap-3.5 animate-pulse hidden md:block"><div class="w-14 h-14 rounded-[16px] bg-[#e0f2fe]"></div><div class="h-5 w-3/4 bg-[#e0f2fe] rounded-full mt-2"></div></div>
+    </div>
+  </div>
+  <div id="errorState" class="hidden text-center py-20">
+    <i class="fa-solid fa-triangle-exclamation text-5xl mb-4 text-amber-400"></i>
+    <h3 class="text-xl font-bold text-slate-600 font-bangla">ডেটা লোড হয়নি!</h3>
+    <p class="text-slate-400 mt-2 font-bangla text-sm max-w-md mx-auto">ফায়ারবেস ডেটাবেস নিয়ম (Rules) চেক করুন। রিড পারমিশন না থাকলে ডেটা আসবে না।</p>
+    <button onclick="loadData()" class="mt-4 px-6 py-2.5 bg-[#0284c7] text-white rounded-xl font-bold font-bangla hover:bg-[#0369a1] transition-all"><i class="fa-solid fa-arrows-rotate mr-2"></i> আবার চেষ্টা করুন</button>
+  </div>
+  <div id="appContainer" class="pb-10"><div class="mb-12 fade-in" style="animation-delay:0ms"><div class="flex items-center gap-3 mb-5 mt-2 pb-2 border-b-2 border-[#e0f2fe] relative"><div class="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#0284c7] to-[#38bdf8] flex items-center justify-center text-white shadow-sm shrink-0 select-none overflow-hidden"><i class="fa-solid fa-square-plus text-[16px] p-2"></i></div><div class="flex-1 flex items-center justify-between"><h2 class="text-[18px] sm:text-[22px] font-black text-[#0c1a2e] tracking-tight">চলমান</h2></div></div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"><div onclick="openTool('zIwfVf5ToGmmcBPKSpJm')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:0ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-emerald-100 text-emerald-700"><img src="./Smart Studio – BD_files/logo.png" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">ভাতা আবেদনের PDF ডাউনলোড</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">করুন</p></div></div><div onclick="openTool('Nuz6lF2cMjeJXdr134Na')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:30ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/ornBh5r.png" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">জন্ম ও মৃত্যু নিবন্ধন যাচাইকরণ</h3></div></div><div onclick="openTool('Cy4ReIIVVIwSyzPwVTGO')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:60ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-rose-100 text-rose-600"><i class="fa-solid fa-id-card p-2.5"></i></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">এনআইডি সংশোধন ফরম</h3></div></div></div></div><div class="mb-12 fade-in" style="animation-delay:60ms"><div class="flex items-center gap-3 mb-5 mt-2 pb-2 border-b-2 border-[#e0f2fe] relative"><div class="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#0284c7] to-[#38bdf8] flex items-center justify-center text-white shadow-sm shrink-0 select-none overflow-hidden"><i class="fa fa-file-image text-[16px] p-2"></i></div><div class="flex-1 flex items-center justify-between"><h2 class="text-[18px] sm:text-[22px] font-black text-[#0c1a2e] tracking-tight">Studio</h2></div></div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"><div onclick="openTool('YPVEn5L3b5cHZJAJExh6')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:60ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><i class="fa-solid fa-image p-2.5"></i></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">Photo Studio</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">পাসপোট সাইজ ও জয়েন ছবি তৈরি করুন</p></div></div><div onclick="openTool('xszKSfFM9wMwGbrvCHnJ')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:90ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-emerald-100 text-emerald-700"><i class="fa-solid fa-id-card p-2.5"></i></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">NID Card Print</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">NID Card প্রিন্ট করুন</p></div></div><div onclick="openTool('mLwukjzQGGZ98sW6Jn6S')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:120ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-emerald-100 text-emerald-700"><i class="fa-solid fa-print p-2.5"></i></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">Document Print</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">সহজেই ডকুমেন্ট রেডি করুন</p></div></div><div onclick="openTool('a2ED11lhZk2tKA12V3uW')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:150ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><i class="fa-solid fa-photo-film p-2.5"></i></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">৩০০x৩০০ ফটো এডিট</h3></div></div><div onclick="openTool('Zv5dQWXaB30iyveDfrZ3')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:180ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><i class="fa-solid fa-signature p-2.5"></i></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">৩০০x৮০ সিগনেচার এডিট</h3></div></div><div onclick="openTool('ZKYK61hBCpv9tC13GNJ0')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:210ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">ইনভয়েস সফটওয়্যার</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">বিক্রয় ও বাকি টাকা হিসাব রাখুন</p></div></div><div onclick="openTool('IeWQ9L7ekhfrecUEQQzi')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:240ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/WhatsApp.svg" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">হোয়াটসঅ্যাপ লিঙ্ক জেনারেটর</h3></div></div><div onclick="openTool('UdqSEou6sPwuOKo2wImG')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:270ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-emerald-100 text-emerald-700"><img src="./Smart Studio – BD_files/images(1)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">নিয়োগ বিজ্ঞপ্তি তৈরি করুন</h3></div></div><div onclick="openTool('CRTGws7VyUxxZAvVSBqo')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:300ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(2)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">Image To PDF</h3></div></div><div onclick="openTool('SPKHIvMx8qVI4uDA98QM')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:330ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(3)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">PDF to Image</h3></div></div><div onclick="openTool('eLPERKnqnHFaXHAtEmYh')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:360ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(4)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">Remove Background</h3></div></div><div onclick="openTool('Fcm6WtabHpAyJRywBS9V')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:390ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(5)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">Convert MB to KB</h3></div></div><div onclick="openTool('fnBgBHmCKMa6eEUfvYxV')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:420ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(6)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">Unicode To Bijoy</h3></div></div><div onclick="openTool('dw5bN8Kk5pKZeIZK4kpA')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:450ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(7)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">ভোটসন্ধান</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">PDF আপলোড করে । Developed by Adnan</p></div></div><div onclick="openTool('ul9uYePf6EnreFpkXaRa')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:480ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/images(8)" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">ইংরেজি, বাংলা ও হিজরি তারিখ কনভার্টার</h3><p class="text-[13px] font-medium text-slate-500 leading-snug line-clamp-2 w-full">তাৎক্ষণিক রূপান্তর করুন।-Junaid</p></div></div><div onclick="openTool('0jHe6bk68lapKiMQDrhO')" class="bg-white border-[1.5px] border-[#bae6fd] hover:border-[#0284c7] transition-all duration-300 rounded-[20px] p-5 cursor-pointer flex flex-col items-center text-center relative group hover:-translate-y-1.5 hover:shadow-[0_16px_32px_rgba(2,132,199,0.12)] overflow-hidden fade-in" style="animation-delay:510ms"><div class="absolute inset-0 bg-gradient-to-br from-[#f0f9ff] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div><span class="absolute top-3 right-3 bg-gradient-to-br from-amber-500 to-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase z-10 shadow-sm font-sans tracking-widest ring-2 ring-white">NEW</span><div class="w-14 h-14 rounded-[16px] flex items-center justify-center text-[26px] shrink-0 transition-transform duration-300 group-hover:scale-110 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] z-10 overflow-hidden mb-4 bg-[#e0f2fe] text-[#0284c7]"><img src="./Smart Studio – BD_files/pi7.svg" class="w-full h-full object-contain p-2.5" alt="icon"></div><div class="flex flex-col gap-1.5 w-full z-10 items-center justify-center"><h3 class="text-[16px] font-black text-[#0c1a2e] leading-tight group-hover:text-[#0284c7] transition-colors">IMAGE ENHANCE &amp; BG REMOVE</h3></div></div></div></div></div>
+</div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="w-full mt-auto bg-white border-t border-[#bae6fd] pt-8 pb-6 px-6 font-bangla relative z-10">
+    <div class="w-full max-w-[1280px] mx-auto mb-6 text-center">
+      <div class="inline-block bg-slate-50 border border-slate-200 rounded-xl p-4 text-[12px] sm:text-[13px] text-slate-500 leading-relaxed text-left max-w-4xl mx-auto shadow-sm">
+        <span class="font-bold text-red-500"><i class="fa-solid fa-triangle-exclamation mr-1"></i> সতর্কীকরণ ও দায়মুক্তি বি:দ্রঃ-</span>
+        আপনি যখন একটি লোগো, আইকন বা লিঙ্কে ক্লিক করেন, আপনি এমন একটি ওয়েবসাইটে প্রবেশ করছেন যা আমরা নিয়ন্ত্রণ করি না এবং সেই ওয়েবসাইটগুলি এককভাবে তাদের মালিকানাধীন। আমরা কোনো তৃতীয় পক্ষের সাইটকে আমাদের বলে দাবি করি না। আমরা ওইসব ওয়েবসাইটের কোনো তথ্য পরিবর্তন, নিয়ন্ত্রণ বা ধারণ করি না। সেবা গ্রহণকারীদের সুবিধার জন্য প্রয়োজনীয় সব লিংক কেবল এক জায়গায় গুছিয়ে দেওয়া হয়েছে।
+      </div>
+    </div>
+    <div class="w-full max-w-[1280px] mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+      <ul class="flex flex-wrap items-center gap-6 text-[14px] text-slate-500 font-bold"><li class="list-none"><a href="https://shopy.liveblog365.com/?i=1#" class="hover:text-[#0284c7] transition-colors">প্রাইভেসি পলিসি</a></li><li class="list-none"><a href="https://shopy.liveblog365.com/?i=1#" class="hover:text-[#0284c7] transition-colors">শর্তাবলী</a></li><li class="list-none"><a href="https://shopy.liveblog365.com/?i=1#" class="hover:text-[#0284c7] transition-colors">যোগাযোগ</a></li></ul>      <div class="text-[13px] text-[#475569]">© 2026 <span class="text-[#0284c7] font-bold">Smart Studio BD</span></div>
+    </div>
+  </footer>
+
+  <!-- Shop Config Modal -->
+  <div id="shopConfigModal" class="fixed inset-0 z-[100] flex items-center justify-center hidden">
+    <div class="absolute inset-0 bg-[#0c1a2e]/60 backdrop-blur-sm transition-opacity" onclick="closeShopConfigModal()"></div>
+    <div class="relative w-[90%] max-w-[450px] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-slideUp">
+      <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+        <h3 class="font-black text-[18px] text-[#0c1a2e] flex items-center gap-2"><i class="fa-solid fa-store text-[#0284c7]"></i> আমার স্টুডিও সেটিংস</h3>
+        <button onclick="closeShopConfigModal()" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-500 transition-colors"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="p-6 flex flex-col gap-5">
+        <div>
+          <label class="block text-[12px] font-black tracking-widest text-[#64748b] mb-2 uppercase">দোকানের নাম (ঐচ্ছিক)</label>
+          <input type="text" id="shopNameInput" placeholder="যেমন: Smart Studio BD" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-4 focus:ring-[#0284c7]/10 transition-all font-bold text-slate-700">
+        </div>
+        <div>
+          <label class="block text-[12px] font-black tracking-widest text-[#64748b] mb-2 uppercase">দোকানের লোগো (ছবি আপলোড করুন)</label>
+          <div class="flex flex-col gap-2">
+            <input type="file" id="shopLogoFileInput" accept="image/*" class="hidden" onchange="handleShopLogoUpload(event)">
+            <button type="button" onclick="document.getElementById('shopLogoFileInput').click()" class="w-full px-4 py-3 bg-[#f0f9ff] border border-[#bae6fd] rounded-xl font-bold text-[#0284c7] hover:bg-[#e0f2fe] transition-all flex items-center justify-center gap-2"><i class="fa-solid fa-cloud-arrow-up"></i> লোগো আপলোড করুন</button>
+            <div class="flex items-center gap-2 mt-1 hidden" id="logoUploadPreviewContainer">
+              <img id="logoUploadPreview" class="w-10 h-10 object-cover rounded-lg border border-slate-200">
+              <span class="text-[12px] font-bold text-emerald-600">লোগো সিলেক্ট হয়েছে!</span>
+              <button type="button" onclick="clearCurrentLogo()" class="text-red-500 hover:text-red-700 ml-auto text-xs font-bold bg-red-50 px-2 py-1 rounded">মুছুন</button>
+            </div>
+            <div class="text-center text-slate-400 text-xs font-bold my-1">অথবা</div>
+            <input type="text" id="shopLogoInput" placeholder="লোগোর লিংক পেস্ট করুন (https://...)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0284c7] focus:ring-4 focus:ring-[#0284c7]/10 transition-all font-medium text-[13px] text-slate-700">
+          </div>
+        </div>
+        <button onclick="saveShopConfig()" class="w-full bg-[#0284c7] hover:bg-[#0369a1] text-white font-black py-3.5 rounded-xl transition-all shadow-md text-[16px] mt-2">সেভ করুন</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notice Modal -->
+  <div id="noticeModal" class="fixed inset-0 z-[150] flex items-center justify-center hidden">
+    <div class="absolute inset-0 bg-[#0c1a2e]/60 backdrop-blur-sm transition-opacity" onclick="closeNoticeModal()"></div>
+    <div class="relative w-[90%] max-w-[500px] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-scaleIn">
+      <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-blue-50/50">
+        <h3 class="font-black text-[18px] text-[#0c1a2e] flex items-center gap-2" id="noticeModalTitle"><i class="fa-solid fa-bell text-[#0284c7] animate-wiggle"></i> .</h3>
+        <button onclick="closeNoticeModal()" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-500 transition-colors"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="p-3 sm:p-4 text-[#475569] custom-rich-text font-bangla leading-relaxed text-[15px]" id="noticeModalBody"><style>
+  @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@700&display=swap');
+
+  .notice-welcome-box {
+    font-family: 'Hind Siliguri', sans-serif;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px; 
+    background: #14050b; /* কালচে-গোলাপি ব্যাকগ্রাউন্ড */
+    border-radius: 16px;
+    border: 2px solid transparent;
+    /* গোলাপি গ্রেডিয়েন্ট বর্ডার */
+    background-image: linear-gradient(#14050b, #14050b), 
+                      linear-gradient(135deg, #ff007f, #ff66b2, #ffb3d9, #ff007f);
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    box-shadow: none; /* বক্সের নিচের শ্যাডো সম্পূর্ণ মুছে দেওয়া হয়েছে */
+    max-width: 680px;
+    margin: 10px auto;
+    overflow: hidden;
+  }
+
+  /* গোলাপি ও সাদার মিশ্রণে অ্যানিমেটেড টেক্সট */
+  .animated-text {
+    font-size: 1.35rem;
+    font-weight: 700;
+    text-align: center;
+    background: linear-gradient(90deg, #ff3399, #ff99cc, #ffffff, #ff3399);
+    background-size: 300% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradientShift 4s linear infinite;
+    padding: 0 10px;
+  }
+
+  /* ঘুরতে থাকা ফুলের এনিমেশন (শ্যাডো সরানো হয়েছে) */
+  .flower-svg {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    animation: rotateFlower 8s linear infinite;
+    filter: none; /* ফুলের চারপাশের শ্যাডোও মুছে দেওয়া হয়েছে */
+  }
+
+  @keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  @keyframes rotateFlower {
+    0% { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(180deg) scale(1.1); }
+    100% { transform: rotate(360deg) scale(1); }
+  }
+
+  @media (max-width: 576px) {
+    .notice-welcome-box { padding: 6px 12px; }
+    .animated-text { font-size: 1.1rem; }
+    .flower-svg { width: 28px; height: 28px; }
+  }
+</style>
+
+<!-- নোটিশ সেকশনে ব্যবহারের জন্য বক্স কোড -->
+<div class="notice-welcome-box">
+  <!-- বাম পাশের ফুল -->
+  <svg class="flower-svg" viewBox="0 0 100 100">
+    <defs>
+      <!-- গাঢ় ও হালকা গোলাপি রঙের মিশ্রণ -->
+      <lineargradient id="flGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ff007f"></stop>
+        <stop offset="100%" stop-color="#c90065"></stop>
+      </lineargradient>
+      <lineargradient id="flGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ff66b2"></stop>
+        <stop offset="100%" stop-color="#ffb3d9"></stop>
+      </lineargradient>
+    </defs>
+    <path d="M50 10 C55 35, 65 35, 90 50 C65 65, 65 75, 50 90 C35 75, 35 65, 10 50 C35 35, 35 35, 50 10 Z" fill="url(#flGrad1)"></path>
+    <path d="M50 10 C55 35, 65 35, 90 50 C65 65, 65 75, 50 90 C35 75, 35 65, 10 50 C35 35, 35 35, 50 10 Z" fill="url(#flGrad2)" transform="rotate(45 50 50)"></path>
+    <circle cx="50" cy="50" r="12" fill="#ffffff"></circle>
+  </svg>
+
+  <!-- অ্যানিমেটেড লেখা -->
+  <div class="animated-text">
+    আপনাকে স্বাগতম আমাদের ওয়েবসাইটে
+  </div>
+
+  <!-- ডান পাশের ফুল -->
+  <svg class="flower-svg" viewBox="0 0 100 100">
+    <path d="M50 10 C55 35, 65 35, 90 50 C65 65, 65 75, 50 90 C35 75, 35 65, 10 50 C35 35, 35 35, 50 10 Z" fill="url(#flGrad2)"></path>
+    <path d="M50 10 C55 35, 65 35, 90 50 C65 65, 65 75, 50 90 C35 75, 35 65, 10 50 C35 35, 35 35, 50 10 Z" fill="url(#flGrad1)" transform="rotate(45 50 50)"></path>
+    <circle cx="50" cy="50" r="12" fill="#ffffff"></circle>
+  </svg>
+</div></div>
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+        <button onclick="closeNoticeModal()" class="px-6 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl transition-colors text-[14px]">বন্ধ করুন</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fullscreen Tool Modal -->
+  <div id="toolModal" class="fixed inset-0 z-[2000] bg-white hidden flex-col opacity-0 transition-opacity duration-300">
+    <div class="w-full h-[46px] border-b border-slate-200 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.05)] flex items-center justify-between px-3 shrink-0 z-10">
+      <div class="flex items-center gap-3">
+        <div id="modalIconBox" class="w-7 h-7 rounded flex items-center justify-center"></div>
+        <h3 id="modalTitle" class="font-bold text-[14px] text-slate-800 font-bangla truncate max-w-[200px] sm:max-w-md">টুল লোড হচ্ছে...</h3>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="document.getElementById('toolIframe').contentWindow.location.reload()" class="w-8 h-8 flex items-center justify-center rounded hover:bg-slate-100 text-slate-500 transition-colors" title="Reload"><i class="fa-solid fa-rotate-right text-[13px]"></i></button>
+        <button onclick="closeModal()" class="w-8 h-8 flex items-center justify-center rounded hover:bg-red-50 hover:text-red-600 text-slate-500 transition-colors" title="Close"><i class="fa-solid fa-xmark text-[16px]"></i></button>
+      </div>
+    </div>
+    <div class="flex-1 w-full relative">
+      <iframe id="toolIframe" sandbox="allow-scripts allow-modals allow-forms allow-same-origin allow-popups allow-downloads" class="absolute inset-0 w-full h-full border-none" src="./Smart Studio – BD_files/saved_resource.html"></iframe>
+    </div>
+  </div>
+
+
+<div id="um_upload_single" style="display:none;"></div>
+
+<div id="um_view_photo" style="display:none;">
+	<a href="javascript:void(0);" data-action="um_remove_modal" class="um-modal-close" aria-label="Close view photo modal">
+		<i class="um-faicon-times"></i>
+	</a>
+
+	<div class="um-modal-body photo">
+		<div class="um-modal-photo"></div>
+	</div>
+</div>
+<script type="speculationrules">
+{"prefetch":[{"source":"document","where":{"and":[{"href_matches":"\/*"},{"not":{"href_matches":["\/wp-*.php","\/wp-admin\/*","\/wp-content\/uploads\/*","\/wp-content\/*","\/wp-content\/plugins\/*","\/wp-content\/themes\/smart-studio-bd\/*","\/*\\?(.+)"]}},{"not":{"selector_matches":"a[rel~=\"nofollow\"]"}},{"not":{"selector_matches":".no-prefetch, .no-prefetch a"}}]},"eagerness":"conservative"}]}
+</script>
+			<script>
+				const lazyloadRunObserver = () => {
+					const lazyloadBackgrounds = document.querySelectorAll( `.e-con.e-parent:not(.e-lazyloaded)` );
+					const lazyloadBackgroundObserver = new IntersectionObserver( ( entries ) => {
+						entries.forEach( ( entry ) => {
+							if ( entry.isIntersecting ) {
+								let lazyloadBackground = entry.target;
+								if( lazyloadBackground ) {
+									lazyloadBackground.classList.add( 'e-lazyloaded' );
+								}
+								lazyloadBackgroundObserver.unobserve( entry.target );
+							}
+						});
+					}, { rootMargin: '200px 0px 200px 0px' } );
+					lazyloadBackgrounds.forEach( ( lazyloadBackground ) => {
+						lazyloadBackgroundObserver.observe( lazyloadBackground );
+					} );
+				};
+				const events = [
+					'DOMContentLoaded',
+					'elementor/lazyload/observe',
+				];
+				events.forEach( ( event ) => {
+					document.addEventListener( event, lazyloadRunObserver );
+				} );
+			</script>
+			<script type="text/javascript" src="./Smart Studio – BD_files/widget-scripts.js.download" id="ekit-widget-scripts-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/firebase-app-compat.js.download" id="firebase-app-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/firebase-firestore-compat.js.download" id="firebase-firestore-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/app.js.download" id="ssbd-app-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/underscore.min.js.download" id="underscore-js"></script>
+<script type="text/javascript" id="wp-util-js-extra">
+/* <![CDATA[ */
+var _wpUtilSettings = {"ajax":{"url":"\/wp-admin\/admin-ajax.php"}};
+/* ]]> */
+</script>
+<script type="text/javascript" src="./Smart Studio – BD_files/wp-util.min.js.download" id="wp-util-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/hooks.min.js.download" id="wp-hooks-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/i18n.min.js.download" id="wp-i18n-js"></script>
+<script type="text/javascript" id="wp-i18n-js-after">
+/* <![CDATA[ */
+wp.i18n.setLocaleData( { 'text direction\u0004ltr': [ 'ltr' ] } );
+/* ]]> */
+</script>
+<script type="text/javascript" src="./Smart Studio – BD_files/tipsy.min.js.download" id="um_tipsy-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-confirm.min.js.download" id="um_confirm-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/picker.min.js.download" id="um_datetime-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/picker.date.min.js.download" id="um_datetime_date-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/picker.time.min.js.download" id="um_datetime_time-js"></script>
+<script type="text/javascript" id="um_common-js-extra">
+/* <![CDATA[ */
+var um_common_variables = {"locale":"en_US"};
+var um_common_variables = {"locale":"en_US"};
+/* ]]> */
+</script>
+<script type="text/javascript" src="./Smart Studio – BD_files/common.min.js.download" id="um_common-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/cropper.min.js.download" id="um_crop-js"></script>
+<script type="text/javascript" id="um_frontend_common-js-extra">
+/* <![CDATA[ */
+var um_frontend_common_variables = [];
+/* ]]> */
+</script>
+<script type="text/javascript" src="./Smart Studio – BD_files/common-frontend.min.js.download" id="um_frontend_common-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-modal.min.js.download" id="um_modal-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/jquery-form.min.js.download" id="um_jquery_form-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/fileupload.js.download" id="um_fileupload-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-functions.min.js.download" id="um_functions-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-responsive.min.js.download" id="um_responsive-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-conditional.min.js.download" id="um_conditional-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/select2.full.min.js.download" id="select2-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/en.js.download" id="um_select2_locale-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-raty.min.js.download" id="um_raty-js"></script>
+<script type="text/javascript" id="um_scripts-js-extra">
+/* <![CDATA[ */
+var um_scripts = {"max_upload_size":"20971520","nonce":"d20cb6e4de"};
+/* ]]> */
+</script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-scripts.min.js.download" id="um_scripts-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-profile.min.js.download" id="um_profile-js"></script>
+<script type="text/javascript" src="./Smart Studio – BD_files/um-account.min.js.download" id="um_account-js"></script>
+
+
+
+</body></html>

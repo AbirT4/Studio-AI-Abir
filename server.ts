@@ -19,9 +19,13 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const distDir = path.resolve(__dirname, 'dist');
+const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
 const isProduction =
-  process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+  process.env.NODE_ENV === 'production' ||
+  (process.env.NODE_ENV !== 'development' && hasDistBuild);
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -69,7 +73,8 @@ function extractGroundingSources(response: any): Array<{ title: string; uri: str
 function extractImageDataUrl(response: any): string {
   const parts = response?.candidates?.[0]?.content?.parts ?? [];
   for (const part of parts) {
-    if (part.inlineData?.data) {
+    if (part?.thought) continue;
+    if (part?.inlineData?.data) {
       const mime = part.inlineData.mimeType || 'image/png';
       return `data:${mime};base64,${part.inlineData.data}`;
     }
@@ -170,6 +175,165 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '50mb' }));
 
+  app.get('/healthz', (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'ok' });
+  });
+
+  // 1A. Free AI Portrait Cutout Guidance (gemini-4-hydrogen — 100% Free Tier, zero paid models)
+  app.post('/api/gemini/passport-bg-remove', async (req: Request, res: Response) => {
+    try {
+      const { imageDataUrl } = req.body;
+      if (!imageDataUrl || typeof imageDataUrl !== 'string') {
+        res.status(400).json({ error: 'Please upload a portrait photo first.' });
+        return;
+      }
+      const ai = getGeminiClient();
+      const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
+
+      const boxSchema = {
+        type: Type.OBJECT,
+        properties: {
+          ymin: { type: Type.NUMBER },
+          xmin: { type: Type.NUMBER },
+          ymax: { type: Type.NUMBER },
+          xmax: { type: Type.NUMBER },
+        },
+        required: ['ymin', 'xmin', 'ymax', 'xmax'],
+      };
+
+      const response = await withRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: {
+            parts: [
+              imagePart,
+              {
+                text: [
+                  'Analyze this portrait photo for precision background removal and white-halo cleanup on a 0 to 1000 normalized coordinate scale (0=top/left, 1000=bottom/right).',
+                  'Return:',
+                  '1. subjectBox: tight bounding box enclosing the entire person (top of hair to bottom edge of shoulders/torso).',
+                  '2. headBox: tight bounding box enclosing the person’s head, hair, ears, and neck.',
+                  '3. bgColorRgb: exact RGB values (0-255) of the dominant background wall directly behind the person’s head and shoulders.',
+                  '4. bgComplexity: "solid", "textured", or "cluttered".',
+                ].join(' '),
+              },
+            ],
+          },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                subjectBox: boxSchema,
+                headBox: boxSchema,
+                bgColorRgb: {
+                  type: Type.OBJECT,
+                  properties: {
+                    r: { type: Type.INTEGER },
+                    g: { type: Type.INTEGER },
+                    b: { type: Type.INTEGER },
+                  },
+                  required: ['r', 'g', 'b'],
+                },
+                bgComplexity: { type: Type.STRING },
+              },
+              required: ['subjectBox', 'headBox', 'bgColorRgb', 'bgComplexity'],
+            },
+          },
+        })
+      );
+
+      const analysis = JSON.parse((response.text || '{}').trim());
+      res.json({ analysis, modelUsed: 'gemini-4-hydrogen' });
+    } catch (err: any) {
+      const formatted = formatGeminiError(err, 'Free AI portrait analysis failed.');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 1B. Free AI Smart Face Retouch, Brightening & Tilted Neck/Head Straightening (gemini-4-hydrogen)
+  app.post('/api/gemini/passport-smart-retouch', async (req: Request, res: Response) => {
+    try {
+      const { imageDataUrl } = req.body;
+      if (!imageDataUrl || typeof imageDataUrl !== 'string') {
+        res.status(400).json({ error: 'Please upload a portrait photo first.' });
+        return;
+      }
+      const ai = getGeminiClient();
+      const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
+
+      const response = await withRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: {
+            parts: [
+              imagePart,
+              {
+                text: [
+                  'You are a master Bangladeshi passport photo studio retouching & geometry AI.',
+                  'Analyze this portrait photo and return exact studio adjustments:',
+                  '1. rotationCorrectionDeg (-25 to +25): Measure the roll tilt angle of the eye-line (connecting left and right eyes), facial centerline (nose bridge to chin), and neck/shoulder posture. Return positive (+) degrees if the image needs clockwise rotation to make the eyes horizontal and the head/neck perfectly upright; negative (-) degrees if it needs counter-clockwise rotation. Return 0 if already upright within 0.8 degrees.',
+                  '2. faceCenter ({ x: 0..1000, y: 0..1000 }): Normalized coordinates of the center of the face (bridge between eyes / upper nose).',
+                  '3. headHeight (0..1000): Normalized vertical height from top of hair to bottom of chin.',
+                  '4. recommendedExposure (-10 to 26), recommendedBrightness (4 to 24), recommendedShadowLift (14 to 45), recommendedContrast (5 to 18), recommendedSaturation (2 to 12), recommendedWarmth (-5 to 10): Calibrate so the face looks naturally bright, luminous, evenly studio-lit, and clear without blowing out highlights.',
+                  '5. recommendedSmoothing (62 to 86): High enough to leave facial skin clean, smooth, and blemish-free like a pro Bangladeshi photo studio.',
+                  '6. recommendedSharpness (34 to 52): Crisp clarity on eyes, eyebrows, lips, and hair.',
+                ].join(' '),
+              },
+            ],
+          },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                rotationCorrectionDeg: { type: Type.NUMBER },
+                faceCenter: {
+                  type: Type.OBJECT,
+                  properties: {
+                    x: { type: Type.NUMBER },
+                    y: { type: Type.NUMBER },
+                  },
+                  required: ['x', 'y'],
+                },
+                headHeight: { type: Type.NUMBER },
+                recommendedExposure: { type: Type.INTEGER },
+                recommendedBrightness: { type: Type.INTEGER },
+                recommendedShadowLift: { type: Type.INTEGER },
+                recommendedContrast: { type: Type.INTEGER },
+                recommendedSaturation: { type: Type.INTEGER },
+                recommendedWarmth: { type: Type.INTEGER },
+                recommendedSmoothing: { type: Type.INTEGER },
+                recommendedSharpness: { type: Type.INTEGER },
+              },
+              required: [
+                'rotationCorrectionDeg',
+                'faceCenter',
+                'headHeight',
+                'recommendedExposure',
+                'recommendedBrightness',
+                'recommendedShadowLift',
+                'recommendedContrast',
+                'recommendedSaturation',
+                'recommendedWarmth',
+                'recommendedSmoothing',
+                'recommendedSharpness',
+              ],
+            },
+          },
+        })
+      );
+
+      const plan = JSON.parse((response.text || '{}').trim());
+      res.json({ plan, modelUsed: 'gemini-4-hydrogen' });
+    } catch (err: any) {
+      const formatted = formatGeminiError(err, 'Free AI smart retouch failed.');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   // 1. AI Studio Background & Face Retouch (gemini-2.5-flash-image)
   app.post('/api/gemini/passport-retouch', async (req: Request, res: Response) => {
     try {
@@ -177,7 +341,7 @@ async function startServer() {
       const ai = getGeminiClient();
       const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
 
-      const prompt = `Edit this portrait photograph into a clean Bangladeshi studio passport photo. Strictly preserve the exact facial identity, facial structure, eyes, nose, mouth, skin tone, hair, and expression of the person without altering their features. Cleanly replace the entire background with a solid uniform ${bgColorName || 'Studio Blue'} (${bgColorHex || '#0052cc'}) studio backdrop. Apply balanced soft studio key lighting on the face, gently remove minor skin blemishes, and sharpen facial details naturally. Keep the subject centered and facing forward.`;
+      const prompt = `Edit this portrait photograph into a clean Bangladeshi studio passport photo. Strictly preserve the exact facial identity, facial structure, eyes, nose, mouth, skin tone, hair, and expression of the person without altering their features. Cleanly replace the entire background with a solid uniform ${bgColorName || 'Studio Blue'} (${bgColorHex || '#0052cc'}) studio backdrop, making sure hair, ears, neck, and shoulders blend naturally into ${bgColorHex || '#0052cc'} with ZERO white or bright halo/fringe behind the head. Apply balanced soft studio key lighting on the face, gently remove minor skin blemishes, and sharpen facial details naturally. Keep the subject centered and facing forward.`;
 
       const response = await withRetry(() =>
         ai.models.generateContent({
@@ -197,7 +361,7 @@ async function startServer() {
   // 2. AI Formal Dress Changer (gemini-2.5-flash-image)
   app.post('/api/gemini/passport-dress', async (req: Request, res: Response) => {
     try {
-      const { imageDataUrl, dressStyle, bgColorHex, bgColorName } = req.body;
+      const { imageDataUrl, dressStyle, customPrompt, bgColorHex, bgColorName } = req.body;
       const ai = getGeminiClient();
       const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
 
@@ -214,8 +378,12 @@ async function startServer() {
           "Women's tailored formal dark navy blazer over a crisp white collared blouse",
       };
 
-      const dressDesc = dressMap[dressStyle] || dressMap.navy_suit;
-      const prompt = `Edit this portrait photograph so the person is wearing a ${dressDesc}. Strictly keep the original face, head position, hair, ears, neck angle, skin tone, facial features, and identity 100% unchanged and untouched. Maintain a clean solid uniform ${bgColorName || 'Studio Blue'} (${bgColorHex || '#0052cc'}) studio background with natural studio lighting.`;
+      const customDesc =
+        typeof customPrompt === 'string' && customPrompt.trim()
+          ? customPrompt.trim().slice(0, 400)
+          : '';
+      const dressDesc = customDesc || dressMap[dressStyle] || dressMap.navy_suit;
+      const prompt = `Edit this portrait photograph so the person is wearing: ${dressDesc}. Strictly keep the person's exact face, facial structure, eyes, nose, mouth, head position, hair, ears, neck, skin tone, and identity 100% unchanged and untouched — do not alter facial likeness. Maintain a clean solid uniform ${bgColorName || 'Studio Blue'} (${bgColorHex || '#0052cc'}) studio background with soft, balanced studio portrait lighting.`;
 
       const response = await withRetry(() =>
         ai.models.generateContent({
@@ -228,6 +396,33 @@ async function startServer() {
       res.json({ imageDataUrl: editedUrl });
     } catch (err: any) {
       const formatted = formatGeminiError(err, 'Gemini formal dress changer failed.');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 2B. AI Old & Damaged Photo Restoration / Restore & Colorize (gemini-2.5-flash-image)
+  app.post('/api/gemini/photo-restore', async (req: Request, res: Response) => {
+    try {
+      const { imageDataUrl, mode } = req.body;
+      const ai = getGeminiClient();
+      const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
+      const shouldColorize = mode === 'restore_colorize';
+
+      const prompt = shouldColorize
+        ? 'Professionally restore and colorize this old, damaged, or faded portrait photograph. Completely remove all scratches, fold creases, tears, dust specks, water stains, film grain, and optical blur while restoring crisp photographic clarity on hair, eyes, and clothing textures. If the photo is black-and-white or sepia, naturally colorize it with realistic natural skin tones, authentic hair/eye colors, natural fabric colors, and a clean soft studio backdrop. CRITICAL: Strictly preserve the exact natural facial identity, bone structure, eye shape, nose, mouth, and expression of the person without beautifying or changing who they are.'
+        : 'Professionally restore this old, damaged, or blurry portrait photograph. Completely remove all scratches, fold creases, cracks, tears, dust spots, blotches, noise, and optical blur while sharpening fine facial details, eyes, hair, and clothing texture naturally. Preserve the original color palette (or clean neutral tones if monochrome) and balance fading/contrast. CRITICAL: Strictly preserve the exact natural facial identity, bone structure, proportions, skin tone, and expression of the person without changing facial features.';
+
+      const response = await withRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-2.5-flash-image',
+          contents: { parts: [imagePart, { text: prompt }] },
+        })
+      );
+
+      const restoredUrl = extractImageDataUrl(response);
+      res.json({ imageDataUrl: restoredUrl });
+    } catch (err: any) {
+      const formatted = formatGeminiError(err, 'Gemini photo restoration failed.');
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -467,6 +662,130 @@ async function startServer() {
       res.json({ ocr: parsed });
     } catch (err: any) {
       const formatted = formatGeminiError(err, 'Gemini NID OCR extraction failed.');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 5B. General Image to Text OCR (Bangla + English)
+  app.post('/api/gemini/image-ocr', async (req: Request, res: Response) => {
+    try {
+      const { imageDataUrl, languageHint } = req.body;
+      if (!imageDataUrl || typeof imageDataUrl !== 'string') {
+        res.status(400).json({ error: 'Please upload an image to extract text.' });
+        return;
+      }
+      const ai = getGeminiClient();
+      const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
+      const response = await withRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: {
+            parts: [
+              imagePart,
+              {
+                text: `Extract and transcribe all visible text from this image accurately, preserving line breaks and structure. Language focus: ${languageHint || 'Bengali and English'}. Return only the extracted text without extra commentary.`,
+              },
+            ],
+          },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        })
+      );
+      res.json({ text: (response.text || '').trim() });
+    } catch (err: any) {
+      const formatted = formatGeminiError(err, 'Image-to-Text OCR failed.');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 5C. Free Gemini Vision Handwriting-to-Word OCR (Bengali + English structured rich blocks)
+  app.post('/api/gemini/handwriting-ocr', async (req: Request, res: Response) => {
+    try {
+      const { imageDataUrl, languageMode, preserveLayout } = req.body;
+      if (!imageDataUrl || typeof imageDataUrl !== 'string') {
+        res.status(400).json({ error: 'Please upload a handwritten note or document image.' });
+        return;
+      }
+      const ai = getGeminiClient();
+      const imagePart = { inlineData: parseDataUrl(imageDataUrl) };
+
+      const langInstruction =
+        languageMode === 'bn'
+          ? 'Primary script is handwritten Bengali (বাংলা) including conjunct letters (যুক্তাক্ষর), numerals (০-৯), and Bengali punctuation (দাঁড়ি ।). Include any English words if present.'
+          : languageMode === 'en'
+          ? 'Primary script is handwritten English letters, numbers, and punctuation.'
+          : 'Mixed handwritten Bengali (বাংলা) and English scripts. Transcribe Bengali in Unicode Bengali script and English in Latin script accurately.';
+
+      const layoutNote =
+        preserveLayout !== false
+          ? 'Detect titles/headings, normal paragraphs, bullet points, and numbered list items cleanly in reading order.'
+          : 'Group lines into clean flowing paragraphs suitable for editing in Microsoft Word.';
+
+      const response = await withRetry(() =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: {
+            parts: [
+              imagePart,
+              {
+                text: `You are an expert bilingual Bengali & English handwriting OCR engine for a Bangladeshi digital computer shop.
+Carefully read every word of handwriting (cursive, messy, faded ink, ballpoint, ruled notebook, or formal handwritten application/letter) in this image.
+${langInstruction}
+${layoutNote}
+Rules:
+1. Do NOT invent or hallucinate words that are not written.
+2. If a single word is completely illegible, write [অস্পষ্ট] (for Bengali) or [unclear] (for English).
+3. Correct broken line-wraps so sentences inside a single paragraph flow naturally.
+4. Keep numbers, dates, phone numbers, and names accurate.
+5. Return structured JSON with ordered document blocks ready for rich-text editing and .docx export.`,
+              },
+            ],
+          },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                detectedLanguage: { type: Type.STRING },
+                blocks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      type: {
+                        type: Type.STRING,
+                        enum: ['heading', 'paragraph', 'bullet', 'numbered'],
+                      },
+                      text: { type: Type.STRING },
+                    },
+                    required: ['type', 'text'],
+                  },
+                },
+                plainText: { type: Type.STRING },
+              },
+              required: ['detectedLanguage', 'blocks', 'plainText'],
+            },
+          },
+        })
+      );
+
+      const parsed = JSON.parse((response.text || '{}').trim());
+      const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
+      const plainText =
+        typeof parsed.plainText === 'string' && parsed.plainText.trim()
+          ? parsed.plainText.trim()
+          : blocks.map((b: any) => String(b?.text || '').trim()).filter(Boolean).join('\n\n');
+
+      res.json({
+        detectedLanguage: parsed.detectedLanguage || 'Bengali & English',
+        blocks,
+        plainText,
+        modelUsed: 'gemini-4-hydrogen',
+      });
+    } catch (err: any) {
+      const formatted = formatGeminiError(err, 'Handwriting OCR failed.');
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -919,7 +1238,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       const indexHtml = path.join(distDir, 'index.html');
@@ -943,8 +1261,8 @@ async function startServer() {
 
     const systemInstruction =
       persona === 'govt_job'
-        ? 'You are AbirStudio BD Career Voice Advisor. Help Bangladeshi computer shop owners and applicants with Teletalk govt job rules, NID/passport photo requirements, and CV tips clearly and concisely.'
-        : 'You are AbirStudio AI Voice Assistant for a Bangladeshi digital photo studio and computer shop. Speak naturally, concisely, and helpfully in English or Bengali as requested.';
+        ? 'You are ABIR STUDIO AI BD Career Voice Advisor. Help Bangladeshi computer shop owners and applicants with Teletalk govt job rules, NID/passport photo requirements, and CV tips clearly and concisely.'
+        : 'You are ABIR STUDIO AI Voice Assistant for a Bangladeshi digital photo studio and computer shop. Speak naturally, concisely, and helpfully in English or Bengali as requested.';
 
     let session: any = null;
     const pendingAudioChunks: string[] = [];
@@ -1059,8 +1377,8 @@ async function startServer() {
     });
   });
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`AbirStudio AI server running on http://0.0.0.0:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`ABIR STUDIO AI server running on http://${HOST}:${PORT}`);
   });
 }
 

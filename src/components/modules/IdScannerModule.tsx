@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   CheckCircle2,
   Crop,
   Download,
   Expand,
   FileDown,
+  FlipVertical2,
   ImagePlus,
   Images,
   LayoutGrid,
+  Loader2,
   Printer,
   RotateCcw,
   RotateCw,
   Sparkles,
+  SplitSquareHorizontal,
   Trash2,
   Wand2,
   X,
@@ -25,18 +29,23 @@ import {
 } from '../../types/studio';
 import {
   applyScannerFilter,
+  canvasTo300DpiJpegDataUrl,
+  canvasTo300DpiPngDataUrl,
+  classifyIdCardSideFromCanvas,
   createCenteredCr80Box,
   detectIdCardCornersLocal,
   detectUprightCardRotation,
   exportImageToPdf,
   insetQuadCorners,
   loadImageElement,
+  optimizeImageForGemini,
   padQuadCornersOutward,
   refineAndInsetCardCorners,
   rotateCanvasDegrees,
   warpPerspective,
 } from '../../utils/imageProcessing';
 import { generateDemoNIDImages } from '../../utils/demoGenerators';
+import { BeforeAfterSlider } from '../ui/BeforeAfterSlider';
 
 interface IdScannerModuleProps {
   onTriggerPrint: (payload: PrintJobPayload) => void;
@@ -103,20 +112,36 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   const [copiesCount, setCopiesCount] = useState<1 | 2 | 4>(1);
   const [addCutBorder, setAddCutBorder] = useState(true);
   const [cleanupStrength, setCleanupStrength] = useState(65); // Magic Pro balanced shadow & stain removal with crisp text (0..100)
+  const [printInkBoost, setPrintInkBoost] = useState(72); // Rich printer ink density (0..100) so printed NID text/barcodes never wash out
   const [a4PreviewUrl, setA4PreviewUrl] = useState<string | null>(null);
   const [a4PrintUrl, setA4PrintUrl] = useState<string | null>(null);
 
-  // Auto-scan feedback
+  // Auto-scan feedback & Before/After comparison
   const [scanStatus, setScanStatus] = useState<string | null>(null);
+  const [scanningUpload, setScanningUpload] = useState<boolean>(false);
+  const [exportingA4, setExportingA4] = useState<'pdf' | 'png' | 'jpg' | 'print' | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<'front' | 'back' | null>(null);
+  const [compareCrop, setCompareCrop] = useState(false);
 
   const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cropBgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cropBgKeyRef = useRef<string>('');
   const activeImageObjRef = useRef<HTMLImageElement | null>(null);
   const activeImageSrcRef = useRef<string | null>(null);
   const dragCornerIdxRef = useRef<number | null>(null);
-  const liveWarpTimerRef = useRef<number | null>(null);
-  const [hoverCornerIdx, setHoverCornerIdx] = useState<number | null>(null);
-  const [isDraggingCorner, setIsDraggingCorner] = useState(false);
+  const hoverCornerIdxRef = useRef<number | null>(null);
+  const isDraggingCornerRef = useRef<boolean>(false);
+  const cropRafRef = useRef<number | null>(null);
+  const warpTaskTimerRef = useRef<number | null>(null);
+  const liveCornersRef = useRef<[CornerPoint, CornerPoint, CornerPoint, CornerPoint]>(
+    DEFAULT_CORNERS.map((p) => ({ ...p })) as [
+      CornerPoint,
+      CornerPoint,
+      CornerPoint,
+      CornerPoint,
+    ]
+  );
+  const [isUpdatingCrop, setIsUpdatingCrop] = useState(false);
 
   const frontInputRef = useRef<HTMLInputElement | null>(null);
   const backInputRef = useRef<HTMLInputElement | null>(null);
@@ -125,9 +150,21 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   const currentSide = activeSide === 'front' ? front : back;
   const setCurrentSide = activeSide === 'front' ? setFront : setBack;
 
-  // Helper: True 4-point homography perspective warp + upright rotation + Magic Pro filter.
-  // Never squishes: vertical cards (rotation 90/270) warp into vertical CR80 (638x1011) first,
-  // then rotate to exact upright horizontal landscape CR80 (1011x638 px at 300 DPI).
+  // Keep liveCornersRef synced when React state changes outside of an active pointer drag
+  useEffect(() => {
+    if (!isDraggingCornerRef.current) {
+      liveCornersRef.current = currentSide.corners.map((p) => ({ ...p })) as [
+        CornerPoint,
+        CornerPoint,
+        CornerPoint,
+        CornerPoint,
+      ];
+    }
+  }, [currentSide.corners, activeSide]);
+
+  // Helper: True 4-point bicubic homography perspective warp + upright rotation + Studio ID Magic Pro filter.
+  // Never squishes: vertical cards (rotation 90/270) warp into vertical CR80 first, then rotate upright.
+  // Renders at Studio HD 500 DPI (1688x1064) so tiny 6pt Bengali/English letters, watermarks & portraits stay crystal clear.
   const processCardCanvas = useCallback(
     (
       img: HTMLImageElement,
@@ -136,11 +173,14 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
       filterMode: ScannerFilterMode,
       brightness: number,
       contrast: number,
-      cleanLevel = cleanupStrength
+      cleanLevel = cleanupStrength,
+      previewOnly = false
     ) => {
       const isQuarterTurn = rotation === 90 || rotation === 270;
-      const warpW = isQuarterTurn ? 638 : 1011;
-      const warpH = isQuarterTurn ? 1011 : 638;
+      const longSide = previewOnly ? 1011 : 1688;
+      const shortSide = previewOnly ? 638 : 1064;
+      const warpW = isQuarterTurn ? shortSide : longSide;
+      const warpH = isQuarterTurn ? longSide : shortSide;
       const warped = warpPerspective(img, corners, warpW, warpH);
       const finalCanvas = rotation !== 0 ? rotateCanvasDegrees(warped, rotation) : warped;
       const filteredUrl = applyScannerFilter(
@@ -148,11 +188,12 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
         filterMode,
         brightness,
         contrast,
-        cleanLevel
+        cleanLevel,
+        { preserveCardArt: true, printInkBoost }
       );
       return { flattenedCanvas: finalCanvas, filteredUrl };
     },
-    [cleanupStrength]
+    [cleanupStrength, printInkBoost]
   );
 
   // Automatic CamScanner ID Scanner ingest (100% Free Local Engine):
@@ -220,78 +261,175 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   const readFileAsDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
+      reader.onload = async () => {
+        try {
+          // Preserve up to 3200px @ 96% quality so tiny 6pt ID text never blurs from pre-compression
+          const optimized = await optimizeImageForGemini(String(reader.result), 3200, 'image/jpeg', 0.96);
+          resolve(optimized);
+        } catch {
+          resolve(String(reader.result));
+        }
+      };
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
 
+  const autoScanTwoSidesSmart = useCallback(
+    async (firstUrl: string, secondUrl: string): Promise<boolean> => {
+      const analyzeOne = async (src: string) => {
+        const img = await loadImageElement(src);
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+        const localDetected = detectIdCardCornersLocal(img);
+        const previewWarped = processCardCanvas(
+          img,
+          localDetected.corners,
+          localDetected.rotationNeeded,
+          'original',
+          0,
+          0
+        );
+        const sideGuess = classifyIdCardSideFromCanvas(previewWarped.flattenedCanvas);
+        return {
+          src,
+          img,
+          natW,
+          natH,
+          corners: localDetected.corners,
+          rotation: localDetected.rotationNeeded,
+          sideGuess,
+        };
+      };
+
+      const [a, b] = await Promise.all([analyzeOne(firstUrl), analyzeOne(secondUrl)]);
+      const shouldSwapOrder =
+        (a.sideGuess.side === 'back' && b.sideGuess.side !== 'back') ||
+        (b.sideGuess.side === 'front' && a.sideGuess.side !== 'front');
+
+      const frontRes = shouldSwapOrder ? b : a;
+      const backRes = shouldSwapOrder ? a : b;
+
+      setFront((prev) => {
+        const { flattenedCanvas, filteredUrl } = processCardCanvas(
+          frontRes.img,
+          frontRes.corners,
+          frontRes.rotation,
+          prev.filterMode || 'magic_pro',
+          prev.brightness,
+          prev.contrast
+        );
+        return {
+          ...prev,
+          originalUrl: frontRes.src,
+          imageWidth: frontRes.natW,
+          imageHeight: frontRes.natH,
+          corners: frontRes.corners,
+          rotation: frontRes.rotation,
+          flattenedCanvas,
+          filteredUrl,
+        };
+      });
+
+      setBack((prev) => {
+        const { flattenedCanvas, filteredUrl } = processCardCanvas(
+          backRes.img,
+          backRes.corners,
+          backRes.rotation,
+          prev.filterMode || 'magic_pro',
+          prev.brightness,
+          prev.contrast
+        );
+        return {
+          ...prev,
+          originalUrl: backRes.src,
+          imageWidth: backRes.natW,
+          imageHeight: backRes.natH,
+          corners: backRes.corners,
+          rotation: backRes.rotation,
+          flattenedCanvas,
+          filteredUrl,
+        };
+      });
+
+      setViewMode('a4');
+      setScanStatus(
+        shouldSwapOrder
+          ? 'Both Front & Back auto-straightened, matched to correct slots & centered on A4 (use Swap anytime).'
+          : 'Both Front & Back auto-cropped upright, Magic Pro enhanced & centered on A4.'
+      );
+      return true;
+    },
+    [processCardCanvas]
+  );
+
   const handleUploadFile = async (sideKey: 'front' | 'back', files: FileList | null) => {
     if (!files || !files[0]) return;
-    // If user selected 2 files on a single slot, automatically assign Front + Back!
-    if (files.length >= 2) {
-      const [firstUrl, secondUrl] = await Promise.all([
-        readFileAsDataUrl(files[0]),
-        readFileAsDataUrl(files[1]),
-      ]);
-      const okFront = await autoScanSideImage('front', firstUrl);
-      const okBack = await autoScanSideImage('back', secondUrl);
-      if (okFront && okBack) {
-        setScanStatus(
-          'Both Front & Back auto-cropped tightly from border, Magic Pro enhanced & centered on A4.'
-        );
-        setViewMode('a4');
+    setScanningUpload(true);
+    try {
+      // If user selected 2 files on a single slot, automatically detect & assign Front + Back!
+      if (files.length >= 2) {
+        const [firstUrl, secondUrl] = await Promise.all([
+          readFileAsDataUrl(files[0]),
+          readFileAsDataUrl(files[1]),
+        ]);
+        await autoScanTwoSidesSmart(firstUrl, secondUrl);
+        return;
       }
-      return;
-    }
 
-    const url = await readFileAsDataUrl(files[0]);
-    setActiveSide(sideKey);
-    await autoScanSideImage(sideKey, url);
+      const url = await readFileAsDataUrl(files[0]);
+      setActiveSide(sideKey);
+      await autoScanSideImage(sideKey, url);
+    } finally {
+      setScanningUpload(false);
+    }
   };
 
   const handleUploadBothFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    if (files.length === 1) {
-      const targetSide = !front.originalUrl ? 'front' : 'back';
-      const url = await readFileAsDataUrl(files[0]);
-      setActiveSide(targetSide);
-      await autoScanSideImage(targetSide, url);
-      return;
-    }
-    const [firstUrl, secondUrl] = await Promise.all([
-      readFileAsDataUrl(files[0]),
-      readFileAsDataUrl(files[1]),
-    ]);
-    const okFront = await autoScanSideImage('front', firstUrl);
-    const okBack = await autoScanSideImage('back', secondUrl);
-    if (okFront && okBack) {
-      setScanStatus(
-        'Both Front & Back auto-cropped tightly from border, Magic Pro enhanced & centered on A4.'
-      );
-      setViewMode('a4');
+    setScanningUpload(true);
+    try {
+      if (files.length === 1) {
+        const targetSide = !front.originalUrl ? 'front' : 'back';
+        const url = await readFileAsDataUrl(files[0]);
+        setActiveSide(targetSide);
+        await autoScanSideImage(targetSide, url);
+        return;
+      }
+      const [firstUrl, secondUrl] = await Promise.all([
+        readFileAsDataUrl(files[0]),
+        readFileAsDataUrl(files[1]),
+      ]);
+      await autoScanTwoSidesSmart(firstUrl, secondUrl);
+    } finally {
+      setScanningUpload(false);
     }
   };
 
   const handleLoadDemo = async () => {
-    const demo = generateDemoNIDImages();
-    const okFront = await autoScanSideImage('front', demo.frontUrl, demo.frontCorners, 0);
-    const okBack = await autoScanSideImage('back', demo.backUrl, demo.backCorners, 0);
-    if (okFront && okBack) {
-      setScanStatus(
-        'Demo Smart NID Front & Back auto-cropped from border, Magic Pro enhanced & centered in the middle of A4.'
-      );
-      setViewMode('a4');
+    setScanningUpload(true);
+    try {
+      const demo = generateDemoNIDImages();
+      const okFront = await autoScanSideImage('front', demo.frontUrl, demo.frontCorners, 0);
+      const okBack = await autoScanSideImage('back', demo.backUrl, demo.backCorners, 0);
+      if (okFront && okBack) {
+        setScanStatus(
+          'Demo Smart NID Front & Back auto-cropped from border, Magic Pro enhanced & centered in the middle of A4.'
+        );
+        setViewMode('a4');
+      }
+    } finally {
+      setScanningUpload(false);
     }
   };
 
-  // Rotate card 90° clockwise cleanly while keeping the 4 visual handles anchored on the original image
-  const handleRotateSide = async (sideKey: 'front' | 'back') => {
+  // Rotate card clockwise (90° or 180°) cleanly while keeping the 4 visual handles anchored on the original image
+  const handleRotateSide = async (sideKey: 'front' | 'back', stepDeg: 90 | 180 = 90) => {
     const side = sideKey === 'front' ? front : back;
     if (!side.originalUrl) return;
     const img = await loadImageElement(side.originalUrl);
     const setter = sideKey === 'front' ? setFront : setBack;
     setter((prev) => {
-      const nextRot = (((prev.rotation || 0) + 90) % 360) as 0 | 90 | 180 | 270;
+      const nextRot = (((prev.rotation || 0) + stepDeg) % 360) as 0 | 90 | 180 | 270;
       const { flattenedCanvas, filteredUrl } = processCardCanvas(
         img,
         prev.corners,
@@ -309,68 +447,91 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
     });
   };
 
+  // 1-Click Shuffle / Swap Front ↔ Back ID Card Slots
+  const handleSwapFrontAndBack = () => {
+    if (!front.originalUrl && !back.originalUrl) return;
+    const prevFront = front;
+    const prevBack = back;
+    activeImageObjRef.current = null;
+    activeImageSrcRef.current = null;
+    cropBgKeyRef.current = '';
+    setFront(prevBack);
+    setBack(prevFront);
+    setScanStatus('Swapped Front ↔ Back ID cards in 1 click — Live A4 Sheet updated.');
+  };
+
   const handleClearSide = (sideKey: 'front' | 'back') => {
+    if (sideKey === activeSide) {
+      cropBgKeyRef.current = '';
+    }
     const setter = sideKey === 'front' ? setFront : setBack;
     setter(INITIAL_SIDE());
   };
 
-  // Clean up any pending throttled warp timer on unmount
+  // Clean up any pending rAF / deferred warp timers on unmount
   useEffect(() => {
     return () => {
-      if (liveWarpTimerRef.current !== null) {
-        window.clearTimeout(liveWarpTimerRef.current);
+      if (cropRafRef.current !== null) {
+        window.cancelAnimationFrame(cropRafRef.current);
+      }
+      if (warpTaskTimerRef.current !== null) {
+        window.clearTimeout(warpTaskTimerRef.current);
       }
     };
   }, []);
 
-  // Load HTMLImageElement whenever active side's originalUrl changes (for manual corner adjustment view)
-  useEffect(() => {
-    let alive = true;
-    if (!currentSide.originalUrl) {
-      activeImageObjRef.current = null;
-      activeImageSrcRef.current = null;
-      return;
-    }
-    if (activeImageSrcRef.current === currentSide.originalUrl && activeImageObjRef.current) {
-      drawCropCanvas();
-      return;
-    }
-    activeImageObjRef.current = null;
-    activeImageSrcRef.current = null;
-    loadImageElement(currentSide.originalUrl).then((img) => {
-      if (alive) {
-        activeImageObjRef.current = img;
-        activeImageSrcRef.current = currentSide.originalUrl;
-        drawCropCanvas();
-      }
-    });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSide.originalUrl, activeSide]);
-
-  // Draw Interactive 4-Corner Draggable Polygon Mesh + 3.2x Zoomed Magnifier Loupe
+  // Draw Interactive 4-Corner Draggable Polygon Mesh + 3.2x Zoomed Magnifier Loupe (60fps ref-driven)
   const drawCropCanvas = useCallback(() => {
     const canvas = cropCanvasRef.current;
     const img = activeImageObjRef.current;
     if (!canvas || !img) return;
 
     const maxW = 760;
-    const ratio = (img.naturalHeight || img.height) / Math.max(1, img.naturalWidth || img.width);
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    const ratio = natH / Math.max(1, natW);
     const cw = maxW;
-    const ch = Math.round(maxW * ratio);
-    canvas.width = cw;
-    canvas.height = ch;
+    const ch = Math.max(120, Math.round(maxW * ratio));
 
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(img, 0, 0, cw, ch);
+    // Resize canvas backing store ONLY when dimensions change (prevents GPU texture reallocation lag)
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
 
-    const pts = currentSide.corners.map((c) => ({ x: c.x * cw, y: c.y * ch }));
+    // Cache scaled photo once per image/size in offscreen buffer so drag draws run in <0.2ms
+    const bgKey = `${activeImageSrcRef.current || ''}::${cw}x${ch}`;
+    if (cropBgKeyRef.current !== bgKey || !cropBgCanvasRef.current) {
+      const bgCanvas = cropBgCanvasRef.current || document.createElement('canvas');
+      bgCanvas.width = cw;
+      bgCanvas.height = ch;
+      const bgCtx = bgCanvas.getContext('2d');
+      if (bgCtx) {
+        bgCtx.imageSmoothingEnabled = true;
+        bgCtx.imageSmoothingQuality = 'high';
+        bgCtx.drawImage(img, 0, 0, cw, ch);
+      }
+      cropBgCanvasRef.current = bgCanvas;
+      cropBgKeyRef.current = bgKey;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    if (cropBgCanvasRef.current) {
+      ctx.drawImage(cropBgCanvasRef.current, 0, 0);
+    } else {
+      ctx.drawImage(img, 0, 0, cw, ch);
+    }
+
+    const corners = liveCornersRef.current;
+    const pts = corners.map((c) => ({ x: c.x * cw, y: c.y * ch }));
+    const activeDragIdx = dragCornerIdxRef.current;
+    const activeHoverIdx = hoverCornerIdxRef.current;
 
     // Darken exterior outside the selected 4-corner polygon
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
     ctx.beginPath();
     ctx.rect(0, 0, cw, ch);
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -407,12 +568,11 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
     }
     ctx.restore();
 
-    // Glowing 4-edge polygon perimeter
+    // Crisp dual-contrast 4-edge polygon perimeter (zero shadowBlur overhead)
     ctx.save();
-    ctx.strokeStyle = '#F4B400';
-    ctx.lineWidth = 2.75;
-    ctx.shadowColor = 'rgba(244, 180, 0, 0.65)';
-    ctx.shadowBlur = 8;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
     ctx.lineTo(pts[1].x, pts[1].y);
@@ -420,11 +580,15 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
     ctx.lineTo(pts[3].x, pts[3].y);
     ctx.closePath();
     ctx.stroke();
+
+    ctx.strokeStyle = '#F4B400';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
     ctx.restore();
 
     // Highlight the two adjacent edges connected to an actively hovered/dragged corner
-    const focusIdx = dragCornerIdxRef.current ?? hoverCornerIdx;
-    if (focusIdx !== null) {
+    const focusIdx = activeDragIdx ?? activeHoverIdx;
+    if (focusIdx !== null && pts[focusIdx]) {
       const prevPt = pts[(focusIdx + 3) % 4];
       const currPt = pts[focusIdx];
       const nextPt = pts[(focusIdx + 1) % 4];
@@ -441,10 +605,9 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
 
     // Draw 4 tactile draggable corner handles (TL, TR, BR, BL)
     pts.forEach((pt, idx) => {
-      const active = dragCornerIdxRef.current === idx || hoverCornerIdx === idx;
+      const active = activeDragIdx === idx || activeHoverIdx === idx;
       ctx.save();
-      // Outer halo ring for easy targeting even over bright white card corners
-      ctx.strokeStyle = active ? 'rgba(244, 180, 0, 0.5)' : 'rgba(15, 76, 129, 0.35)';
+      ctx.strokeStyle = active ? 'rgba(244, 180, 0, 0.55)' : 'rgba(15, 76, 129, 0.35)';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, active ? 16.5 : 13, 0, Math.PI * 2);
@@ -467,17 +630,15 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
     });
 
     // Precision 3.2x Zoomed Magnifier Loupe with live corner-edge alignment lines when dragging
-    if (isDraggingCorner && dragCornerIdxRef.current !== null) {
-      const cIdx = dragCornerIdxRef.current;
-      const corner = currentSide.corners[cIdx];
+    if (isDraggingCornerRef.current && activeDragIdx !== null) {
+      const cIdx = activeDragIdx;
+      const corner = corners[cIdx];
       const loupeSize = 132;
       const lx = corner.x < 0.5 ? cw - loupeSize - 16 : 16;
       const ly = corner.y < 0.42 ? Math.max(16, ch - loupeSize - 38) : 16;
       const lcx = lx + loupeSize / 2;
       const lcy = ly + loupeSize / 2;
 
-      const natW = img.naturalWidth || img.width;
-      const natH = img.naturalHeight || img.height;
       const zoom = 3.2;
       const srcSpan = loupeSize / zoom;
       const cornerNatX = corner.x * natW;
@@ -503,8 +664,8 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
       );
 
       // Draw zoomed adjacent polygon edge vectors right inside the magnifier for pixel-exact alignment
-      const prevC = currentSide.corners[(cIdx + 3) % 4];
-      const nextC = currentSide.corners[(cIdx + 1) % 4];
+      const prevC = corners[(cIdx + 3) % 4];
+      const nextC = corners[(cIdx + 1) % 4];
       ctx.strokeStyle = 'rgba(244, 180, 0, 0.92)';
       ctx.lineWidth = 1.75;
       ctx.beginPath();
@@ -533,24 +694,29 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
       ctx.fill();
       ctx.restore();
 
-      // Loupe border ring + label readout
+      // Crisp loupe border ring + label readout (no shadowBlur overhead)
       ctx.save();
-      ctx.strokeStyle = '#F4B400';
-      ctx.lineWidth = 3;
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.55)';
-      ctx.shadowBlur = 10;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(lcx, lcy, loupeSize / 2, 0, Math.PI * 2);
       ctx.stroke();
 
-      const badgeW = 128;
+      ctx.strokeStyle = '#F4B400';
+      ctx.lineWidth = 2.75;
+      ctx.stroke();
+
+      const badgeW = 132;
       const badgeH = 20;
       const bx = lcx - badgeW / 2;
-      const by = ly + loupeSize + 6;
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      const by = Math.min(ch - badgeH - 4, ly + loupeSize + 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.beginPath();
-      ctx.roundRect(bx, by, badgeW, badgeH, 6);
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(bx, by, badgeW, badgeH, 6);
+      } else {
+        ctx.rect(bx, by, badgeW, badgeH);
+      }
       ctx.fill();
       ctx.fillStyle = '#F4B400';
       ctx.font = 'bold 10px monospace';
@@ -563,28 +729,70 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
       );
       ctx.restore();
     }
-  }, [currentSide.corners, hoverCornerIdx, isDraggingCorner]);
+  }, []);
+
+  const scheduleCropDraw = useCallback(() => {
+    if (cropRafRef.current !== null) return;
+    cropRafRef.current = window.requestAnimationFrame(() => {
+      cropRafRef.current = null;
+      drawCropCanvas();
+    });
+  }, [drawCropCanvas]);
+
+  // Load HTMLImageElement whenever active side's originalUrl changes (for manual corner adjustment view)
+  useEffect(() => {
+    let alive = true;
+    if (!currentSide.originalUrl) {
+      activeImageObjRef.current = null;
+      activeImageSrcRef.current = null;
+      cropBgKeyRef.current = '';
+      return;
+    }
+    if (activeImageSrcRef.current === currentSide.originalUrl && activeImageObjRef.current) {
+      if (viewMode === 'crop') scheduleCropDraw();
+      return;
+    }
+    activeImageObjRef.current = null;
+    activeImageSrcRef.current = null;
+    cropBgKeyRef.current = '';
+    loadImageElement(currentSide.originalUrl).then((img) => {
+      if (alive) {
+        activeImageObjRef.current = img;
+        activeImageSrcRef.current = currentSide.originalUrl;
+        if (viewMode === 'crop') drawCropCanvas();
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [currentSide.originalUrl, activeSide, viewMode, drawCropCanvas, scheduleCropDraw]);
 
   useEffect(() => {
     if (viewMode === 'crop') {
-      drawCropCanvas();
+      scheduleCropDraw();
     }
-  }, [drawCropCanvas, viewMode]);
+  }, [viewMode, currentSide.corners, scheduleCropDraw]);
 
-  // Pointer events on 4-corner perspective canvas (updates cropped preview & Live A4 Sheet in real time!)
+  // Pointer events on 4-corner perspective canvas (runs strictly at 60fps via rAF + refs, warps cleanly on release)
   const getNormalizedCoords = (e: React.PointerEvent<HTMLCanvasElement>): CornerPoint => {
     const canvas = cropCanvasRef.current!;
     const rect = canvas.getBoundingClientRect();
     return {
-      x: Math.max(0.001, Math.min(0.999, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0.001, Math.min(0.999, (e.clientY - rect.top) / rect.height)),
+      x: Math.max(0.002, Math.min(0.998, (e.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0.002, Math.min(0.998, (e.clientY - rect.top) / Math.max(1, rect.height))),
     };
   };
 
-  const findNearestCorner = (pt: CornerPoint): number | null => {
+  const findNearestCorner = (
+    pt: CornerPoint,
+    corners: [CornerPoint, CornerPoint, CornerPoint, CornerPoint],
+    rect: DOMRect
+  ): number | null => {
     let bestIdx: number | null = null;
-    let bestDist = 0.088;
-    currentSide.corners.forEach((c, idx) => {
+    const minSide = Math.max(1, Math.min(rect.width, rect.height));
+    // Touch-friendly 36px minimum hit radius on mobile, scaled cleanly on desktop
+    let bestDist = Math.max(0.088, 36 / minSide);
+    corners.forEach((c, idx) => {
       const d = Math.hypot(c.x - pt.x, c.y - pt.y);
       if (d < bestDist) {
         bestDist = d;
@@ -594,76 +802,102 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
     return bestIdx;
   };
 
-  const scheduleLiveWarp = () => {
-    if (liveWarpTimerRef.current !== null) return;
-    liveWarpTimerRef.current = window.setTimeout(() => {
-      liveWarpTimerRef.current = null;
-      const img = activeImageObjRef.current;
-      if (!img) return;
-      setCurrentSide((prev) => {
-        const { flattenedCanvas, filteredUrl } = processCardCanvas(
-          img,
-          prev.corners,
-          prev.rotation || 0,
-          prev.filterMode,
-          prev.brightness,
-          prev.contrast
-        );
-        return { ...prev, flattenedCanvas, filteredUrl };
-      });
-    }, 95);
-  };
-
   const handleCropPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!cropCanvasRef.current) return;
+    const canvas = cropCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
     const pt = getNormalizedCoords(e);
-    const idx = findNearestCorner(pt);
+    const idx = findNearestCorner(pt, liveCornersRef.current, rect);
     if (idx !== null) {
-      (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
+      e.preventDefault();
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
       dragCornerIdxRef.current = idx;
-      setIsDraggingCorner(true);
+      isDraggingCornerRef.current = true;
+      canvas.style.cursor = 'grabbing';
+      drawCropCanvas();
     }
   };
 
   const handleCropPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!cropCanvasRef.current) return;
+    const canvas = cropCanvasRef.current;
+    if (!canvas) return;
     const pt = getNormalizedCoords(e);
-    if (dragCornerIdxRef.current !== null) {
+    if (isDraggingCornerRef.current && dragCornerIdxRef.current !== null) {
       const idx = dragCornerIdxRef.current;
-      setCurrentSide((prev) => {
-        const nextCorners = prev.corners.map((c, i) =>
-          i === idx ? pt : c
-        ) as [CornerPoint, CornerPoint, CornerPoint, CornerPoint];
-        return { ...prev, corners: nextCorners };
-      });
-      scheduleLiveWarp();
-    } else {
-      setHoverCornerIdx(findNearestCorner(pt));
+      liveCornersRef.current[idx] = pt;
+      scheduleCropDraw();
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const nextHover = findNearestCorner(pt, liveCornersRef.current, rect);
+    if (nextHover !== hoverCornerIdxRef.current) {
+      hoverCornerIdxRef.current = nextHover;
+      canvas.style.cursor = nextHover !== null ? 'grab' : 'crosshair';
+      scheduleCropDraw();
     }
   };
 
-  // Immediate final perspective warp & Live A4 Sheet sync on pointer release
-  const handleCropPointerUp = () => {
-    const wasDragging = dragCornerIdxRef.current !== null;
-    dragCornerIdxRef.current = null;
-    setIsDraggingCorner(false);
-    if (liveWarpTimerRef.current !== null) {
-      window.clearTimeout(liveWarpTimerRef.current);
-      liveWarpTimerRef.current = null;
+  // Instantaneous loupe dismissal + 1-frame deferred final perspective warp on pointer release
+  const handleCropPointerUp = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = cropCanvasRef.current;
+    if (canvas && e) {
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
     }
+    const wasDragging = isDraggingCornerRef.current && dragCornerIdxRef.current !== null;
+    dragCornerIdxRef.current = null;
+    isDraggingCornerRef.current = false;
+    if (canvas) {
+      canvas.style.cursor = hoverCornerIdxRef.current !== null ? 'grab' : 'crosshair';
+    }
+    if (cropRafRef.current !== null) {
+      window.cancelAnimationFrame(cropRafRef.current);
+      cropRafRef.current = null;
+    }
+    drawCropCanvas();
+
     if (wasDragging && activeImageObjRef.current) {
       const img = activeImageObjRef.current;
-      setCurrentSide((prev) => {
-        const { flattenedCanvas, filteredUrl } = processCardCanvas(
-          img,
-          prev.corners,
-          prev.rotation || 0,
-          prev.filterMode,
-          prev.brightness,
-          prev.contrast
-        );
-        return { ...prev, flattenedCanvas, filteredUrl };
-      });
+      const finalCorners = liveCornersRef.current.map((c) => ({ ...c })) as [
+        CornerPoint,
+        CornerPoint,
+        CornerPoint,
+        CornerPoint,
+      ];
+      setIsUpdatingCrop(true);
+      if (warpTaskTimerRef.current !== null) {
+        window.clearTimeout(warpTaskTimerRef.current);
+      }
+      // Yield 1 animation frame so pointer release & loupe removal render cleanly before warping
+      warpTaskTimerRef.current = window.setTimeout(() => {
+        warpTaskTimerRef.current = null;
+        setCurrentSide((prev) => {
+          const { flattenedCanvas, filteredUrl } = processCardCanvas(
+            img,
+            finalCorners,
+            prev.rotation || 0,
+            prev.filterMode,
+            prev.brightness,
+            prev.contrast
+          );
+          return {
+            ...prev,
+            corners: finalCorners,
+            flattenedCanvas,
+            filteredUrl,
+          };
+        });
+        setIsUpdatingCrop(false);
+      }, 16);
     }
   };
 
@@ -719,9 +953,11 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   const updateFilters = (
     patch: Partial<Pick<IdSideState, 'filterMode' | 'brightness' | 'contrast'>>,
     target: 'both' | 'front' | 'back' = filterTarget,
-    overrideClean?: number
+    overrideClean?: number,
+    overrideInk?: number
   ) => {
     const cleanVal = overrideClean ?? cleanupStrength;
+    const inkVal = overrideInk ?? printInkBoost;
     const applyToSetter = (
       setter: React.Dispatch<React.SetStateAction<IdSideState>>
     ) => {
@@ -733,7 +969,8 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
             next.filterMode,
             next.brightness,
             next.contrast,
-            cleanVal
+            cleanVal,
+            { preserveCardArt: true, printInkBoost: inkVal }
           );
         }
         return next;
@@ -747,6 +984,11 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   const handleCleanupChange = (val: number) => {
     setCleanupStrength(val);
     updateFilters({}, filterTarget, val);
+  };
+
+  const handlePrintInkChange = (val: number) => {
+    setPrintInkBoost(val);
+    updateFilters({}, filterTarget, cleanupStrength, val);
   };
 
   // Instant Local Auto-Corner Detection & Auto-Orientation + Tight Border Snap
@@ -789,13 +1031,15 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   // 1-Click Local Deep Shadow, Darkness & Stain Clean (Balanced Magic Pro)
   const handleDeepCleanMagicPro = () => {
     setCleanupStrength(85);
+    setPrintInkBoost(86);
     updateFilters(
       { filterMode: 'magic_pro', brightness: 0, contrast: 6 },
       filterTarget,
-      85
+      85,
+      86
     );
     setScanStatus(
-      `Applied Deep Shadow & Stain Removal (Magic Pro 85%) to ${
+      `Applied Deep Shadow Clean & Rich Print Ink to ${
         filterTarget === 'both' ? 'Both Sides' : filterTarget === 'front' ? 'Front Side' : 'Back Side'
       }.`
     );
@@ -804,21 +1048,23 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
   // Build 300 DPI A4 Sheet (2480 x 3508 px) with exact physical CR80 scale (85.6mm x 54mm = 1011 x 638 px)
   // Default: Both auto-cropped & Magic Pro enhanced ID images sit centered right in the middle of the A4 page!
   const buildIdA4SheetCanvas = useCallback(
-    async (hidePlaceholders = false): Promise<HTMLCanvasElement> => {
-      const A4_W = 2480;
-      const A4_H = 3508;
+    async (hidePlaceholders = false, scaleFactor = 1): Promise<HTMLCanvasElement> => {
+      const A4_W = Math.round(2480 * scaleFactor);
+      const A4_H = Math.round(3508 * scaleFactor);
       const sheet = document.createElement('canvas');
       sheet.width = A4_W;
       sheet.height = A4_H;
       const ctx = sheet.getContext('2d')!;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, A4_W, A4_H);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = scaleFactor < 1 ? 'medium' : 'high';
 
-      const scale = nidScalePct / 100;
+      const scale = (nidScalePct / 100) * scaleFactor;
       const cardW = Math.round(1011 * scale);
       const cardH = Math.round(638 * scale);
-      const gap = 90; // clean ~7.5mm gap between Front and Back
-      const setGap = 120;
+      const gap = Math.round(90 * scaleFactor); // clean ~7.5mm gap between Front and Back
+      const setGap = Math.round(120 * scaleFactor);
 
       const frontImg = front.filteredUrl ? await loadImageElement(front.filteredUrl) : null;
       const backImg = back.filteredUrl ? await loadImageElement(back.filteredUrl) : null;
@@ -833,19 +1079,19 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
           ctx.drawImage(img, x, y, cardW, cardH);
           if (addCutBorder) {
             ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = Math.max(1, 2 * scaleFactor);
             ctx.strokeRect(x, y, cardW, cardH);
           }
         } else if (!hidePlaceholders) {
           ctx.save();
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(x, y, cardW, cardH);
-          ctx.setLineDash([12, 10]);
+          ctx.setLineDash([12 * scaleFactor, 10 * scaleFactor]);
           ctx.strokeStyle = '#cbd5e1';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = Math.max(1.5, 3 * scaleFactor);
           ctx.strokeRect(x, y, cardW, cardH);
           ctx.fillStyle = '#94a3b8';
-          ctx.font = '600 28px sans-serif';
+          ctx.font = `600 ${Math.max(14, Math.round(28 * scaleFactor))}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(label, x + cardW / 2, y + cardH / 2);
@@ -860,8 +1106,8 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
           totalRows * (cardH * 2 + gap) + Math.max(0, totalRows - 1) * setGap;
         const startY =
           a4VerticalAlign === 'center'
-            ? Math.max(120, Math.round((A4_H - blockH) / 2))
-            : 180;
+            ? Math.max(Math.round(120 * scaleFactor), Math.round((A4_H - blockH) / 2))
+            : Math.round(180 * scaleFactor);
 
         for (let s = 0; s < copiesCount; s++) {
           const col = useTwoCols ? s % 2 : 0;
@@ -870,7 +1116,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
           const baseX = Math.round((A4_W - totalColsW) / 2) + col * (cardW + gap);
           const baseY = startY + row * (cardH * 2 + gap + setGap);
 
-          if (baseY + cardH * 2 + gap <= A4_H - 80) {
+          if (baseY + cardH * 2 + gap <= A4_H - Math.round(80 * scaleFactor)) {
             drawCardSlot(frontImg, baseX, baseY, 'Upload Front Side');
             drawCardSlot(backImg, baseX, baseY + cardH + gap, 'Upload Back Side');
           }
@@ -882,12 +1128,12 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
         const blockH = copiesCount * cardH + Math.max(0, copiesCount - 1) * setGap;
         const startY =
           a4VerticalAlign === 'center'
-            ? Math.max(120, Math.round((A4_H - blockH) / 2))
-            : 180;
+            ? Math.max(Math.round(120 * scaleFactor), Math.round((A4_H - blockH) / 2))
+            : Math.round(180 * scaleFactor);
 
         for (let s = 0; s < copiesCount; s++) {
           const y = startY + s * (cardH + setGap);
-          if (y + cardH <= A4_H - 80) {
+          if (y + cardH <= A4_H - Math.round(80 * scaleFactor)) {
             drawCardSlot(frontImg, startX, y, 'Upload Front Side');
             drawCardSlot(backImg, startX + cardW + gap, y, 'Upload Back Side');
           }
@@ -914,19 +1160,26 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
       setA4PrintUrl(null);
       return;
     }
-    Promise.all([buildIdA4SheetCanvas(false), buildIdA4SheetCanvas(true)]).then(
-      ([previewCanvas, printCanvas]) => {
+    const timer = window.setTimeout(() => {
+      // Fast 0.5x JPEG for snappy UI preview; full 300 DPI print sheet rendered right after
+      buildIdA4SheetCanvas(false, 0.5).then((previewCanvas) => {
         if (!active) return;
-        setA4PreviewUrl(previewCanvas.toDataURL('image/png'));
-        setA4PrintUrl(printCanvas.toDataURL('image/png'));
-      }
-    );
+        setA4PreviewUrl(previewCanvas.toDataURL('image/jpeg', 0.9));
+        buildIdA4SheetCanvas(true, 1).then((printCanvas) => {
+          if (!active) return;
+          setA4PrintUrl(printCanvas.toDataURL('image/png'));
+        });
+      });
+    }, 24);
+
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, [front.filteredUrl, back.filteredUrl, buildIdA4SheetCanvas]);
 
-  const handlePrintA4 = () => {
+  const handlePrintA4 = async () => {
+    if (exportingA4) return;
     if (a4PrintUrl) {
       onTriggerPrint({
         type: 'sheet-image',
@@ -936,7 +1189,9 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
       });
       return;
     }
-    buildIdA4SheetCanvas(true).then((sheet) => {
+    setExportingA4('print');
+    try {
+      const sheet = await buildIdA4SheetCanvas(true, 1);
       const url = sheet.toDataURL('image/png');
       setA4PrintUrl(url);
       onTriggerPrint({
@@ -945,24 +1200,55 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
         dataUrl: url,
         pageSize: 'A4',
       });
-    });
+    } finally {
+      setExportingA4(null);
+    }
   };
 
   const handleDownloadA4Pdf = async () => {
-    const sheet = await buildIdA4SheetCanvas(true);
-    exportImageToPdf(
-      sheet.toDataURL('image/png'),
-      'A4',
-      'abirstudio-id-card-a4-magic-pro.pdf'
-    );
+    if (exportingA4) return;
+    setExportingA4('pdf');
+    try {
+      const sheet = await buildIdA4SheetCanvas(true);
+      const png300 = await canvasTo300DpiPngDataUrl(sheet, 300);
+      await exportImageToPdf(
+        png300,
+        'A4',
+        'abirstudio-id-card-a4-300dpi.pdf'
+      );
+    } finally {
+      setExportingA4(null);
+    }
   };
 
   const handleDownloadA4Png = async () => {
-    const sheet = await buildIdA4SheetCanvas(true);
-    const a = document.createElement('a');
-    a.download = 'abirstudio-id-card-a4-300dpi.png';
-    a.href = sheet.toDataURL('image/png');
-    a.click();
+    if (exportingA4) return;
+    setExportingA4('png');
+    try {
+      const sheet = await buildIdA4SheetCanvas(true);
+      const png300 = await canvasTo300DpiPngDataUrl(sheet, 300);
+      const a = document.createElement('a');
+      a.download = 'abirstudio-id-card-a4-300dpi.png';
+      a.href = png300;
+      a.click();
+    } finally {
+      setExportingA4(null);
+    }
+  };
+
+  const handleDownloadA4Jpg = async () => {
+    if (exportingA4) return;
+    setExportingA4('jpg');
+    try {
+      const sheet = await buildIdA4SheetCanvas(true);
+      const jpg300 = await canvasTo300DpiJpegDataUrl(sheet, 0.96, 300);
+      const a = document.createElement('a');
+      a.download = 'abirstudio-id-card-a4-300dpi.jpg';
+      a.href = jpg300;
+      a.click();
+    } finally {
+      setExportingA4(null);
+    }
   };
 
   const activeFilterRef =
@@ -1021,17 +1307,23 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={scanningUpload}
             onClick={() => bothInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+            className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Images className="h-3.5 w-3.5 text-[#0F4C81] dark:text-[#F4B400]" />
-            Upload Front &amp; Back
+            {scanningUpload ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F4C81] dark:text-[#F4B400]" />
+            ) : (
+              <Images className="h-3.5 w-3.5 text-[#0F4C81] dark:text-[#F4B400]" />
+            )}
+            {scanningUpload ? 'স্ক্যান হচ্ছে...' : 'Upload Front & Back'}
           </button>
 
           <button
             type="button"
-            onClick={handleLoadDemo}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F4B400]/50 bg-[#F4B400]/15 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-[#F4B400]/25 dark:text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={scanningUpload}
+            onClick={() => void handleLoadDemo()}
+            className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-[#F4B400]/50 bg-[#F4B400]/15 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-[#F4B400]/25 disabled:opacity-60 dark:text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Demo NID Pair
@@ -1040,35 +1332,51 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
           {hasAnyCard && (
             <button
               type="button"
-              onClick={handleDownloadA4Pdf}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3.5 py-2 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={Boolean(exportingA4)}
+              onClick={() => void handleDownloadA4Pdf()}
+              className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3.5 py-2 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 disabled:opacity-60 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <FileDown className="h-3.5 w-3.5" />
-              Download A4 PDF
+              {exportingA4 === 'pdf' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5" />
+              )}
+              {exportingA4 === 'pdf' ? 'Creating PDF...' : 'Download A4 PDF'}
             </button>
           )}
 
           <button
             type="button"
-            disabled={!hasAnyCard}
-            onClick={handlePrintA4}
+            disabled={!hasAnyCard || Boolean(exportingA4)}
+            onClick={() => void handlePrintA4()}
             title={hasAnyCard ? 'Direct Print A4 Sheet' : 'Upload Front or Back ID Card first'}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+            className="studio-btn inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Printer className="h-3.5 w-3.5 text-[#F4B400]" />
-            Direct Print A4
+            {exportingA4 === 'print' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F4B400]" />
+            ) : (
+              <Printer className="h-3.5 w-3.5 text-[#F4B400]" />
+            )}
+            {exportingA4 === 'print' ? 'Preparing...' : 'Direct Print A4'}
           </button>
         </div>
       </div>
 
-      {/* Quick 2-Side CamScanner Drop & Auto-Crop Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {(['front', 'back'] as const).map((sideKey) => {
+      {scanningUpload && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#0F4C81]/30 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-[#0F4C81] dark:border-[#F4B400]/40 dark:bg-sky-950/30 dark:text-[#F4B400]">
+          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+          <span>আইডি কার্ড অটো-ক্রপ ও Magic Pro এনহ্যান্স হচ্ছে... অনুগ্রহ করে অপেক্ষা করুন</span>
+        </div>
+      )}
+
+      {/* Quick 2-Side CamScanner Drop & Auto-Crop Strip with 1-Click Swap Button Between Front & Back */}
+      <div className="flex flex-col items-stretch gap-2.5 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+        {(['front', 'back'] as const).map((sideKey, idx) => {
           const sideState = sideKey === 'front' ? front : back;
           const isDragTarget = dragOverSlot === sideKey;
           const label = sideKey === 'front' ? 'Front Side (NID / Card)' : 'Back Side (Address / Barcode)';
 
-          return (
+          const cardEl = (
             <div
               key={sideKey}
               onDragOver={(e) => {
@@ -1137,10 +1445,10 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
 
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {sideState.filteredUrl
-                      ? `Auto-cropped · ${
+                      ? `Auto-upright · ${
                           FILTER_OPTIONS.find((f) => f.id === sideState.filterMode)?.label || 'Magic Pro'
                         }`
-                      : 'Auto-detects edges, straightens & applies Magic Pro instantly'}
+                      : 'Auto-detects edges, straightens upside-down scans & Magic Pro'}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -1185,12 +1493,21 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleRotateSide(sideKey)}
+                          onClick={() => handleRotateSide(sideKey, 90)}
                           title="Rotate 90° clockwise"
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
                         >
                           <RotateCw className="h-3 w-3" />
                           Rotate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRotateSide(sideKey, 180)}
+                          title="Flip 180° if upside down"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                        >
+                          <FlipVertical2 className="h-3 w-3" />
+                          180°
                         </button>
                       </>
                     )}
@@ -1199,6 +1516,28 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
               </div>
             </div>
           );
+
+          if (idx === 0) {
+            return (
+              <React.Fragment key={sideKey}>
+                {cardEl}
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleSwapFrontAndBack}
+                    disabled={!front.originalUrl && !back.originalUrl}
+                    title="1-Click Shuffle / Swap Front ↔ Back cards"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F4C81]/30 bg-[#0F4C81]/10 px-3 py-2 text-xs font-semibold text-[#0F4C81] shadow-2xs transition-colors hover:bg-[#0F4C81] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 sm:flex-col sm:px-2.5 sm:py-3.5 dark:border-[#F4B400]/40 dark:bg-[#F4B400]/15 dark:text-[#F4B400] dark:hover:bg-[#F4B400] dark:hover:text-slate-950 cursor-pointer whitespace-nowrap"
+                  >
+                    <ArrowLeftRight className="h-4 w-4 shrink-0" />
+                    <span className="text-[11px] leading-tight">Swap</span>
+                  </button>
+                </div>
+              </React.Fragment>
+            );
+          }
+
+          return cardEl;
         })}
       </div>
 
@@ -1281,12 +1620,21 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleRotateSide(activeSide)}
+                  onClick={() => handleRotateSide(activeSide, 90)}
                   title="Rotate cropped card 90° clockwise"
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
                   Rotate 90°
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRotateSide(activeSide, 180)}
+                  title="Flip cropped card 180° upright"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                >
+                  <FlipVertical2 className="h-3.5 w-3.5" />
+                  Flip 180°
                 </button>
                 <button
                   type="button"
@@ -1325,7 +1673,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
 
           {viewMode === 'a4' ? (
             !hasAnyCard ? (
-              <div className="flex min-h-[460px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-800/40">
+              <div className="studio-panel-enter flex min-h-[460px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-800/40">
                 <Images className="mb-3 h-11 w-11 text-[#0F4C81] dark:text-[#F4B400]" />
                 <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Upload Front &amp; Back ID Card Photos
@@ -1337,7 +1685,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => bothInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer"
+                    className="studio-btn inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer"
                   >
                     <Images className="h-4 w-4" />
                     Select Both Front &amp; Back Photos
@@ -1345,7 +1693,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                   <button
                     type="button"
                     onClick={handleLoadDemo}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                    className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
                   >
                     <Sparkles className="h-4 w-4 text-[#F4B400]" />
                     Try Demo Smart NID
@@ -1353,7 +1701,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="studio-panel-enter space-y-3">
                 <div className="flex min-h-[470px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-700 dark:bg-slate-800/50">
                   {a4PreviewUrl && (
                     <img
@@ -1372,7 +1720,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadA4Pdf}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3 py-1.5 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
+                      className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3 py-1.5 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       Download A4 PDF
@@ -1380,7 +1728,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                     <button
                       type="button"
                       onClick={handlePrintA4}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer whitespace-nowrap"
+                      className="studio-btn inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer whitespace-nowrap"
                     >
                       <Printer className="h-3.5 w-3.5" />
                       Direct Print A4
@@ -1390,7 +1738,7 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
               </div>
             )
           ) : !currentSide.originalUrl ? (
-            <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-800/40">
+            <div className="studio-panel-enter flex min-h-[420px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-8 text-center dark:border-slate-700 dark:bg-slate-800/40">
               <Crop className="mb-3 h-10 w-10 text-[#0F4C81] dark:text-[#F4B400]" />
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                 Upload {activeSide === 'front' ? 'Front' : 'Back'} Side Photo
@@ -1405,15 +1753,18 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                     ? frontInputRef.current?.click()
                     : backInputRef.current?.click()
                 }
-                className="mt-4 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer"
+                className="studio-btn mt-4 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer"
               >
                 Upload {activeSide === 'front' ? 'Front' : 'Back'} Photo
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <span>Drag any handle (TL, TR, BR, BL) with 3.2× zoom loupe — Live A4 Sheet updates automatically</span>
+            <div className="studio-panel-enter space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Drag any corner (TL, TR, BR, BL) with 3.2× zoom loupe — releases smoothly onto A4
+                  {isUpdatingCrop ? ' · Updating...' : ''}
+                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1423,6 +1774,12 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                       img.naturalWidth || img.width,
                       img.naturalHeight || img.height
                     );
+                    liveCornersRef.current = resetBox.corners.map((c) => ({ ...c })) as [
+                      CornerPoint,
+                      CornerPoint,
+                      CornerPoint,
+                      CornerPoint,
+                    ];
                     setCurrentSide((prev) => {
                       const { flattenedCanvas, filteredUrl } = processCardCanvas(
                         img,
@@ -1441,21 +1798,21 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                       };
                     });
                   }}
-                  className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 dark:text-slate-300 cursor-pointer"
+                  className="studio-btn inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Reset Box
                 </button>
               </div>
 
-              <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-950 flex justify-center dark:border-slate-700">
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950 flex justify-center shadow-inner dark:border-slate-700">
                 <canvas
                   ref={cropCanvasRef}
                   onPointerDown={handleCropPointerDown}
                   onPointerMove={handleCropPointerMove}
                   onPointerUp={handleCropPointerUp}
                   onPointerCancel={handleCropPointerUp}
-                  className="max-h-[410px] w-auto max-w-full cursor-crosshair touch-none"
+                  className="max-h-[410px] w-auto max-w-full cursor-crosshair touch-none select-none"
                 />
               </div>
 
@@ -1463,17 +1820,45 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {currentSide.filteredUrl && (
                     <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-                      <div className="mb-2 flex items-center justify-between text-xs">
+                      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-slate-700 dark:text-slate-200">
                           Live Magic Pro Crop ({activeSide === 'front' ? 'Front' : 'Back'})
                         </span>
-                        <span className="font-mono text-slate-500">CR80 · 1011 × 638</span>
+                        <div className="flex items-center gap-2">
+                          {currentSide.flattenedCanvas && (
+                            <button
+                              type="button"
+                              onClick={() => setCompareCrop((v) => !v)}
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                                compareCrop
+                                  ? 'bg-[#0F4C81] text-white'
+                                  : 'bg-white text-slate-600 border border-slate-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              <SplitSquareHorizontal className="h-3 w-3" />
+                              Compare
+                            </button>
+                          )}
+                          <span className="font-mono text-slate-500">CR80 · 85.6 × 54 mm (HD)</span>
+                        </div>
                       </div>
-                      <img
-                        src={currentSide.filteredUrl}
-                        alt="Flattened ID Card"
-                        className="mx-auto max-h-40 rounded border border-slate-300 bg-white shadow-xs dark:border-slate-600"
-                      />
+                      {compareCrop && currentSide.flattenedCanvas ? (
+                        <div className="flex justify-center">
+                          <BeforeAfterSlider
+                            beforeSrc={currentSide.flattenedCanvas.toDataURL('image/png')}
+                            afterSrc={currentSide.filteredUrl}
+                            beforeLabel="Raw Crop"
+                            afterLabel="Enhanced"
+                            maxHeightClass="max-h-40"
+                          />
+                        </div>
+                      ) : (
+                        <img
+                          src={currentSide.filteredUrl}
+                          alt="Flattened ID Card"
+                          className="mx-auto max-h-40 rounded border border-slate-300 bg-white shadow-xs dark:border-slate-600"
+                        />
+                      )}
                     </div>
                   )}
 
@@ -1617,6 +2002,25 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
                   onChange={(e) =>
                     updateFilters({ contrast: parseInt(e.target.value, 10) })
                   }
+                  className="studio-slider w-full bg-slate-200 dark:bg-slate-700"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex justify-between text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    Print Ink Density (কালি গাঢ়)
+                  </span>
+                  <span className="font-mono tabular-nums font-semibold text-[#0F4C81] dark:text-[#F4B400]">
+                    {printInkBoost}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={printInkBoost}
+                  onChange={(e) => handlePrintInkChange(parseInt(e.target.value, 10))}
                   className="studio-slider w-full bg-slate-200 dark:bg-slate-700"
                 />
               </div>
@@ -1772,32 +2176,59 @@ export const IdScannerModule: React.FC<IdScannerModuleProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={!a4PreviewUrl}
-                  onClick={handlePrintA4}
+                  disabled={!a4PreviewUrl || Boolean(exportingA4)}
+                  onClick={() => void handlePrintA4()}
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F4C81] py-2.5 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-50 cursor-pointer whitespace-nowrap"
                 >
-                  <Printer className="h-4 w-4" />
-                  Direct Print A4
+                  {exportingA4 === 'print' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Printer className="h-4 w-4" />
+                  )}
+                  {exportingA4 === 'print' ? 'Preparing...' : 'Direct Print A4'}
                 </button>
                 <button
                   type="button"
-                  disabled={!a4PreviewUrl}
-                  onClick={handleDownloadA4Pdf}
+                  disabled={!a4PreviewUrl || Boolean(exportingA4)}
+                  onClick={() => void handleDownloadA4Pdf()}
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 py-2.5 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 disabled:opacity-50 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
                 >
-                  <FileDown className="h-4 w-4" />
-                  Download A4 PDF
+                  {exportingA4 === 'pdf' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FileDown className="h-4 w-4" />
+                  )}
+                  {exportingA4 === 'pdf' ? 'Creating PDF...' : 'Download A4 PDF'}
                 </button>
               </div>
-              <button
-                type="button"
-                disabled={!a4PreviewUrl}
-                onClick={handleDownloadA4Png}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download High-Res A4 PNG (300 DPI)
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!a4PreviewUrl || Boolean(exportingA4)}
+                  onClick={() => void handleDownloadA4Jpg()}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  {exportingA4 === 'jpg' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  {exportingA4 === 'jpg' ? 'Saving...' : 'A4 JPG (300 DPI)'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!a4PreviewUrl || Boolean(exportingA4)}
+                  onClick={() => void handleDownloadA4Png()}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  {exportingA4 === 'png' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  {exportingA4 === 'png' ? 'Saving...' : 'A4 PNG (300 DPI)'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

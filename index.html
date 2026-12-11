@@ -2,19 +2,124 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AbirStudio AI - Digital Studio Suite</title>
-    <meta name="description" content="All-in-One Computer Shop & Photo Studio Automation Suite for Bangladesh: AI Passport Photo Maker, Smart ID Card Scanner Pro, Govt Job Photo & Signature Resizer, CV Builder & POS Cash Memo." />
-    <meta property="og:title" content="AbirStudio AI - Digital Studio Suite" />
-    <meta property="og:description" content="All-in-One Computer Shop & Photo Studio Automation Suite for Bangladesh." />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F4C81" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>ABIR STUDIO AI — Digital Shop Assistant</title>
+    <meta name="description" content="ABIR STUDIO AI — All-in-One Digital Shop &amp; Photo Studio Automation Suite for Bangladesh: Batch Passport &amp; Joint Photo Studio, AI Handwriting to Word OCR, Ready-Made Docs &amp; Forms, CV Maker, NID Scanner &amp; POS Cash Memo." />
+    <meta property="og:title" content="ABIR STUDIO AI — Digital Shop Assistant" />
+    <meta property="og:description" content="ABIR STUDIO AI — Complete Digital Shop &amp; Photo Studio Assistant for Bangladesh: Batch &amp; Joint Passport Photos, Ready-Made BD Forms, Smart CV Maker, and AI Handwriting-to-Word OCR." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script>
+      /* Pre-module runtime polyfills & boot guard so older iPhones/Android WebViews never blank-screen */
+      (function () {
+        if (typeof Promise !== 'undefined' && typeof Promise.withResolvers !== 'function') {
+          Promise.withResolvers = function () {
+            var resolve, reject;
+            var promise = new Promise(function (res, rej) {
+              resolve = res;
+              reject = rej;
+            });
+            return { promise: promise, resolve: resolve, reject: reject };
+          };
+        }
+        if (typeof Map !== 'undefined') {
+          if (typeof Map.prototype.getOrInsert !== 'function') {
+            Map.prototype.getOrInsert = function (k, v) {
+              if (this.has(k)) return this.get(k);
+              this.set(k, v);
+              return v;
+            };
+          }
+          if (typeof Map.prototype.getOrInsertComputed !== 'function') {
+            Map.prototype.getOrInsertComputed = function (k, fn) {
+              if (this.has(k)) return this.get(k);
+              var v = fn(k);
+              this.set(k, v);
+              return v;
+            };
+          }
+        }
+        if (typeof WeakMap !== 'undefined') {
+          if (typeof WeakMap.prototype.getOrInsert !== 'function') {
+            WeakMap.prototype.getOrInsert = function (k, v) {
+              if (this.has(k)) return this.get(k);
+              this.set(k, v);
+              return v;
+            };
+          }
+          if (typeof WeakMap.prototype.getOrInsertComputed !== 'function') {
+            WeakMap.prototype.getOrInsertComputed = function (k, fn) {
+              if (this.has(k)) return this.get(k);
+              var v = fn(k);
+              this.set(k, v);
+              return v;
+            };
+          }
+        }
+        if (typeof Object.hasOwn !== 'function') {
+          Object.hasOwn = function (o, p) {
+            return Object.prototype.hasOwnProperty.call(o, p);
+          };
+        }
+        window.__ABIR_APP_BOOTED__ = false;
+        window.addEventListener('error', function () {
+          if (!window.__ABIR_APP_BOOTED__) {
+            var fallback = document.getElementById('boot-fallback');
+            var spinner = document.getElementById('boot-spinner');
+            if (spinner) spinner.style.display = 'none';
+            if (fallback) fallback.style.display = 'block';
+          }
+        });
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-[#0F4C81]/20 selection:text-[#0F4C81]">
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;text-align:center;">
+        <div style="max-width:360px;">
+          <div id="boot-spinner">
+            <div style="width:40px;height:40px;margin:0 auto 12px;border:3px solid #cbd5e1;border-top-color:#0F4C81;border-radius:50%;animation:abirstudio-spin 0.8s linear infinite;"></div>
+            <div style="font-size:15px;font-weight:700;color:#0F4C81;">ABIR STUDIO AI লোড হচ্ছে...</div>
+            <div style="font-size:12px;color:#64748b;margin-top:4px;">Loading Digital Shop Assistant</div>
+          </div>
+          <div id="boot-fallback" style="display:none;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:18px;">
+            <div style="font-size:14px;font-weight:700;color:#0f172a;">আপনার ব্রাউজারে লোড হতে সমস্যা হয়েছে</div>
+            <p style="font-size:12px;color:#475569;margin:8px 0 14px;">দয়া করে পেজটি রিলোড দিন অথবা Chrome / Safari ব্রাউজারে ওপেন করুন।</p>
+            <button type="button" onclick="window.location.reload()" style="background:#0F4C81;color:#ffffff;border:none;border-radius:8px;padding:8px 16px;font-size:12px;font-weight:600;cursor:pointer;">Reload Page</button>
+          </div>
+        </div>
+      </div>
+      <style>@keyframes abirstudio-spin{to{transform:rotate(360deg)}}</style>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      setTimeout(function () {
+        if (!window.__ABIR_APP_BOOTED__) {
+          var fallback = document.getElementById('boot-fallback');
+          var spinner = document.getElementById('boot-spinner');
+          if (spinner) spinner.style.display = 'none';
+          if (fallback) fallback.style.display = 'block';
+        }
+      }, 12000);
+    </script>
   </body>
 </html>

@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
-import { Download, FileDown, Printer, X } from 'lucide-react';
+import { Download, FileDown, Loader2, Printer, X } from 'lucide-react';
 import { PrintJobPayload } from '../../types/studio';
 import {
   CashMemoPrintableSheet,
   CvPrintableSheet,
+  LetterheadPrintableSheet,
+  ReadyDocPrintableSheet,
 } from '../print/PrintableTemplates';
+import {
+  JobCircularPrintableSheet,
+  OfficialFormPrintableSheet,
+} from '../print/StudioPrintableDocuments';
 import { downloadAutoPrintPdf } from '../../utils/directPrint';
+import { exportCvDataToA4Pdf, exportReadyDocToA4Pdf } from '../../utils/documentPdfExport';
 
 interface DirectPrintModalProps {
   open: boolean;
@@ -21,6 +28,7 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
   onRetryDirectPrint,
 }) => {
   const [printing, setPrinting] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
 
   if (!open || !job) return null;
 
@@ -32,6 +40,14 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
       ? job.template === 'biodata'
         ? 'Marriage Biodata (A4)'
         : 'Curriculum Vitae (A4)'
+      : job.type === 'letterhead-html'
+      ? `${job.letterhead.organizationName || 'Letterhead Pad'} (${job.letterhead.paperSize})`
+      : job.type === 'circular-html'
+      ? job.circular.heading || 'Job Circular (A4)'
+      : job.type === 'bd-form-html'
+      ? job.title
+      : job.type === 'ready-doc-html'
+      ? job.doc.title
       : `Cash Memo #${job.receipt.invoiceNo}`;
 
   const handleDirectPrintClick = async () => {
@@ -43,10 +59,15 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
     }
   };
 
-  const handleAutoPrintPdf = () => {
-    if (job.type !== 'sheet-image') return;
-    const safeName = job.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    downloadAutoPrintPdf(job.dataUrl, job.pageSize, `${safeName}-print.pdf`);
+  const handleAutoPrintPdf = async () => {
+    if (job.type !== 'sheet-image' || generatingPdf) return;
+    setGeneratingPdf(true);
+    try {
+      const safeName = job.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      await downloadAutoPrintPdf(job.dataUrl, job.pageSize, `${safeName}-print.pdf`);
+    } finally {
+      setGeneratingPdf(false);
+    }
   };
 
   const handleDownloadPng = () => {
@@ -59,8 +80,8 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
   };
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-xs">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+    <div className="no-print studio-overlay-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-xs">
+      <div className="studio-modal-enter flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -109,6 +130,37 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
                 />
               </div>
             )}
+            {job.type === 'letterhead-html' && (
+              <div className="overflow-auto rounded border border-slate-300 bg-white shadow-md">
+                <div
+                  style={{
+                    transform: job.letterhead.paperSize === 'A5' ? 'scale(0.88)' : 'scale(0.72)',
+                    transformOrigin: 'top center',
+                    marginBottom: job.letterhead.paperSize === 'A5' ? '-90px' : '-310px',
+                  }}
+                >
+                  <LetterheadPrintableSheet
+                    data={job.letterhead}
+                    logoUrl={job.logoUrl}
+                  />
+                </div>
+              </div>
+            )}
+            {job.type === 'circular-html' && (
+              <div className="w-full max-w-[794px] rounded border border-slate-300 bg-white shadow-md">
+                <JobCircularPrintableSheet data={job.circular} />
+              </div>
+            )}
+            {job.type === 'bd-form-html' && (
+              <div className="w-full max-w-[794px] rounded border border-slate-300 bg-white shadow-md">
+                <OfficialFormPrintableSheet formId={job.formId} />
+              </div>
+            )}
+            {job.type === 'ready-doc-html' && (
+              <div className="w-full max-w-[794px] rounded border border-slate-300 bg-white shadow-md">
+                <ReadyDocPrintableSheet doc={job.doc} />
+              </div>
+            )}
           </div>
         </div>
 
@@ -117,27 +169,60 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {isSheet
               ? `${job.pageSize} · 300 DPI Exact Physical Size`
+              : job.type === 'letterhead-html'
+              ? `${job.letterhead.paperSize} Portrait · Clean Pad & Letterhead Layout`
               : 'A4 Portrait · Clean Print Layout'}
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(job.type === 'cv-html' || job.type === 'ready-doc-html') && (
+              <button
+                type="button"
+                disabled={generatingPdf}
+                onClick={async () => {
+                  setGeneratingPdf(true);
+                  try {
+                    if (job.type === 'cv-html') {
+                      await exportCvDataToA4Pdf(job.cvData, job.template);
+                    } else if (job.type === 'ready-doc-html') {
+                      await exportReadyDocToA4Pdf(job.doc);
+                    }
+                  } finally {
+                    setGeneratingPdf(false);
+                  }
+                }}
+                className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3.5 py-2 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 disabled:opacity-60 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
+              >
+                {generatingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="h-3.5 w-3.5" />
+                )}
+                {generatingPdf ? 'Creating PDF...' : 'Download A4 PDF'}
+              </button>
+            )}
             {isSheet && (
               <>
                 <button
                   type="button"
                   onClick={handleDownloadPng}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                  className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Save PNG
                 </button>
                 <button
                   type="button"
-                  onClick={handleAutoPrintPdf}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3.5 py-2 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
+                  disabled={generatingPdf}
+                  onClick={() => void handleAutoPrintPdf()}
+                  className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3.5 py-2 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 disabled:opacity-60 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
                 >
-                  <FileDown className="h-3.5 w-3.5" />
-                  Auto-Print PDF
+                  {generatingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FileDown className="h-3.5 w-3.5" />
+                  )}
+                  {generatingPdf ? 'Creating PDF...' : 'Auto-Print PDF'}
                 </button>
               </>
             )}
@@ -146,7 +231,7 @@ export const DirectPrintModal: React.FC<DirectPrintModalProps> = ({
               type="button"
               disabled={printing}
               onClick={handleDirectPrintClick}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              className="studio-btn inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-60 cursor-pointer whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5 text-[#F4B400]" />
               {printing ? 'Opening Printer...' : 'Direct Print Now'}

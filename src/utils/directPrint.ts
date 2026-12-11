@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import { logSilentActivity } from './activityLogger';
 
 export interface DirectPrintResult {
   /** True if the native browser print dialog likely opened (blocked execution or fired afterprint). */
@@ -100,6 +100,7 @@ export async function printSheetImageDirect(
       background: #ffffff !important;
       overflow: hidden;
       -webkit-print-color-adjust: exact !important;
+      color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
     img {
@@ -236,11 +237,12 @@ export async function printHtmlContentDirect(
  * Generates an Auto-Print PDF (embedded print trigger) at exact A4 or 4R physical dimensions.
  * Opening this PDF in Chrome, Edge, or Adobe Reader immediately launches the Print Dialog.
  */
-export function downloadAutoPrintPdf(
+export async function downloadAutoPrintPdf(
   dataUrl: string,
   paper: 'A4' | '4R',
   filename: string
-): void {
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   const isA4 = paper === 'A4';
   const widthMm = isA4 ? 210 : 101.6;
   const heightMm = isA4 ? 297 : 152.4;
@@ -250,7 +252,15 @@ export function downloadAutoPrintPdf(
     unit: 'mm',
     format: [widthMm, heightMm],
   });
-  pdf.addImage(dataUrl, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+  const imgFormat = dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+  pdf.addImage(dataUrl, imgFormat, 0, 0, widthMm, heightMm, undefined, 'FAST');
   pdf.autoPrint({ variant: 'non-conform' });
   pdf.save(filename);
+  logSilentActivity({
+    category: 'export_download',
+    actionTitle: `Downloaded Auto-Print PDF: ${filename}`,
+    fileName: filename,
+    fileType: 'application/pdf',
+    details: `Paper: ${paper} (Auto-Print Ready)`,
+  });
 }

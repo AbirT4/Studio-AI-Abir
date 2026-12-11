@@ -1,9 +1,9 @@
-import { jsPDF } from 'jspdf';
 import {
   CornerPoint,
   PassportAdjustments,
   ScannerFilterMode,
 } from '../types/studio';
+import { logSilentActivity } from './activityLogger';
 
 /**
  * Loads an image URL or DataURL into an HTMLImageElement.
@@ -36,6 +36,59 @@ export function imageToCanvas(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, w, h);
   return canvas;
+}
+
+/**
+ * Optimizes an image (DataURL, URL, or HTMLCanvasElement) on an offscreen HTML5 Canvas
+ * capping its largest dimension at maxDimension (default 2048px) before sending to Gemini API.
+ */
+export async function optimizeImageForGemini(
+  source: string | HTMLCanvasElement,
+  maxDimension = 2048,
+  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
+  quality = 0.9
+): Promise<string> {
+  if (typeof source === 'string' && !source.startsWith('data:image/')) {
+    return source;
+  }
+
+  let canvas: HTMLCanvasElement;
+  if (typeof source !== 'string') {
+    const scale = Math.min(1, maxDimension / Math.max(1, source.width, source.height));
+    if (scale === 1) {
+      return source.toDataURL(mimeType, mimeType === 'image/jpeg' ? quality : undefined);
+    }
+    canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(source.width * scale));
+    canvas.height = Math.max(1, Math.round(source.height * scale));
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL(mimeType, mimeType === 'image/jpeg' ? quality : undefined);
+  }
+
+  const img = await loadImageElement(source);
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
+  // Return original only if already within maxDimension AND reasonably compact (< 2.5MB)
+  if (Math.max(natW, natH) <= maxDimension && source.length < 3_200_000) {
+    return source;
+  }
+
+  const offscreen = imageToCanvas(img, maxDimension);
+  // Keep PNG if caller asked for PNG or if image might carry alpha; otherwise compact JPEG
+  if (mimeType === 'image/png') {
+    return offscreen.toDataURL('image/png');
+  }
+  const out = document.createElement('canvas');
+  out.width = offscreen.width;
+  out.height = offscreen.height;
+  const ctx = out.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(offscreen, 0, 0);
+  return out.toDataURL('image/jpeg', quality);
 }
 
 /**
@@ -185,35 +238,298 @@ export function removeBackgroundSmart(
   }
 
   ctx.putImageData(imgData, 0, 0);
+  return decontaminateCutoutEdges(out);
+}
+
+export interface PortraitAiCutoutGuide {
+  subjectBox?: { ymin: number; xmin: number; ymax: number; xmax: number };
+  headBox?: { ymin: number; xmin: number; ymax: number; xmax: number };
+  bgColorRgb?: { r: number; g: number; b: number };
+  bgComplexity?: string;
+}
+
+/**
+ * Eliminates bright/white background halos & fringes ("mathar pise sada dag") on any transparent RGBA cutout.
+ * Performs 4 stages:
+ * 1. Prunes wispy low-opacity dust/haze (`alpha < 28`) around hair/head.
+ * 2. Strips residual wall-tinted / bright 1–2px rim along the hair/head/shoulder boundary.
+ * 3. Tightens boundary alpha slightly where original wall tint still bleeds through.
+ * 4. Runs a 2-pass inward RGB color decontamination so semi-transparent hair/edge pixels inherit true interior hair/skin/cloth RGB instead of bright wall RGB.
+ */
+export function decontaminateCutoutEdges(
+  sourceCanvas: HTMLCanvasElement,
+  knownBgRgb?: { r: number; g: number; b: number } | null
+): HTMLCanvasElement {
+  const w = sourceCanvas.width;
+  const h = sourceCanvas.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d')!;
+  ctx.drawImage(sourceCanvas, 0, 0);
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const data = imgData.data;
+  const total = w * h;
+
+  // Stage 1: Clean faint milky halo haze outside subject
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    const a = data[p + 3];
+    if (a > 0 && a < 28) {
+      data[p + 3] = 0;
+    }
+  }
+
+  // Stage 2: Detect 1-2px bright or wall-tinted rim along opaque boundary
+  const originalAlpha = new Uint8ClampedArray(total);
+  for (let i = 0; i < total; i++) originalAlpha[i] = data[i * 4 + 3];
+
+  const hasKnownBg = Boolean(
+    knownBgRgb &&
+      Number.isFinite(knownBgRgb.r) &&
+      Number.isFinite(knownBgRgb.g) &&
+      Number.isFinite(knownBgRgb.b)
+  );
+  const bgLum = hasKnownBg
+    ? 0.299 * knownBgRgb!.r + 0.587 * knownBgRgb!.g + 0.114 * knownBgRgb!.b
+    : 225;
+
+  for (let y = 2; y < h - 2; y++) {
+    for (let x = 2; x < w - 2; x++) {
+      const idx = y * w + x;
+      const a = originalAlpha[idx];
+      if (a < 130) continue;
+
+      const touchesBg =
+        originalAlpha[idx - 1] < 48 ||
+        originalAlpha[idx + 1] < 48 ||
+        originalAlpha[idx - w] < 48 ||
+        originalAlpha[idx + w] < 48;
+      if (!touchesBg) continue;
+
+      // Sample deeper interior (2px radius, strictly opaque pixels not directly touching bg)
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let cnt = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
+          const nIdx = (y + dy) * w + (x + dx);
+          if (originalAlpha[nIdx] >= 242) {
+            const np = nIdx * 4;
+            sumR += data[np];
+            sumG += data[np + 1];
+            sumB += data[np + 2];
+            cnt++;
+          }
+        }
+      }
+
+      if (cnt >= 2) {
+        const p = idx * 4;
+        const r = data[p];
+        const g = data[p + 1];
+        const b = data[p + 2];
+        const lumCurr = 0.299 * r + 0.587 * g + 0.114 * b;
+        const avgR = sumR / cnt;
+        const avgG = sumG / cnt;
+        const avgB = sumB / cnt;
+        const lumInt = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB;
+
+        let closeToWall = false;
+        if (hasKnownBg) {
+          const dr = r - knownBgRgb!.r;
+          const dg = g - knownBgRgb!.g;
+          const db = b - knownBgRgb!.b;
+          const wallDistSq = dr * dr + dg * dg + db * db;
+          const intDr = avgR - knownBgRgb!.r;
+          const intDg = avgG - knownBgRgb!.g;
+          const intDb = avgB - knownBgRgb!.b;
+          const intWallDistSq = intDr * intDr + intDg * intDg + intDb * intDb;
+          if (wallDistSq < 58 * 58 && intWallDistSq > 72 * 72) {
+            closeToWall = true;
+          }
+        }
+
+        // If edge pixel carries bright/white wall fringe relative to interior hair/clothing
+        const isBrightFringe =
+          lumCurr - lumInt > 16 ||
+          (lumCurr > 185 && lumInt < 160) ||
+          (bgLum > 170 && lumCurr > 165 && lumInt < 125);
+
+        if (closeToWall || isBrightFringe) {
+          data[p] = Math.round(avgR);
+          data[p + 1] = Math.round(avgG);
+          data[p + 2] = Math.round(avgB);
+          data[p + 3] = Math.round(a * (closeToWall ? 0.58 : 0.74));
+        }
+      }
+    }
+  }
+
+  // Stage 3: Tighten weak semi-transparent wall-tinted fringe pixels (28 <= a <= 175)
+  if (hasKnownBg) {
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      const a = data[p + 3];
+      if (a >= 28 && a <= 175) {
+        const dr = data[p] - knownBgRgb!.r;
+        const dg = data[p + 1] - knownBgRgb!.g;
+        const db = data[p + 2] - knownBgRgb!.b;
+        if (dr * dr + dg * dg + db * db < 52 * 52) {
+          data[p + 3] = Math.round(a * 0.48);
+        }
+      }
+    }
+  }
+
+  // Stage 4: 2-pass inward RGB color decontamination for all semi-transparent edge pixels (1 <= a <= 248)
+  const workingAlpha = new Uint8ClampedArray(total);
+  for (let i = 0; i < total; i++) workingAlpha[i] = data[i * 4 + 3];
+
+  const thresholdPasses = [235, 130];
+  for (const minTrustAlpha of thresholdPasses) {
+    const snapshot = new Uint8ClampedArray(data);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        const a = workingAlpha[idx];
+        if (a === 0 || a >= 248) continue;
+
+        let sumR = 0;
+        let sumG = 0;
+        let sumB = 0;
+        let weightSum = 0;
+
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= h) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= w || (dx === 0 && dy === 0)) continue;
+            const nIdx = ny * w + nx;
+            const na = workingAlpha[nIdx];
+            if (na < minTrustAlpha) continue;
+            const distSq = dx * dx + dy * dy;
+            const wgt = na / distSq;
+            const np = nIdx * 4;
+            sumR += snapshot[np] * wgt;
+            sumG += snapshot[np + 1] * wgt;
+            sumB += snapshot[np + 2] * wgt;
+            weightSum += wgt;
+          }
+        }
+
+        if (weightSum > 0) {
+          const fgR = sumR / weightSum;
+          const fgG = sumG / weightSum;
+          const fgB = sumB / weightSum;
+          const p = idx * 4;
+
+          // Strong replacement on low/mid alpha edges so original wall tint never shows as a white streak
+          const replaceStrength = a <= 220 ? 0.95 : 0.72;
+          data[p] = Math.round(snapshot[p] * (1 - replaceStrength) + fgR * replaceStrength);
+          data[p + 1] = Math.round(snapshot[p + 1] * (1 - replaceStrength) + fgG * replaceStrength);
+          data[p + 2] = Math.round(snapshot[p + 2] * (1 - replaceStrength) + fgB * replaceStrength);
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
   return out;
 }
 
 /**
- * Dynamically imports @imgly/background-removal when online for neural portrait segmentation.
+ * Samples dominant background RGB from the top & side borders of a raw portrait canvas.
+ */
+function sampleBorderWallRgb(canvas: HTMLCanvasElement): { r: number; g: number; b: number } {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let cnt = 0;
+  const stepX = Math.max(1, Math.floor(w / 24));
+  const stepY = Math.max(1, Math.floor(h / 24));
+  for (let x = 0; x < w; x += stepX) {
+    const p = x * 4;
+    sumR += data[p];
+    sumG += data[p + 1];
+    sumB += data[p + 2];
+    cnt++;
+  }
+  for (let y = 0; y < Math.floor(h * 0.65); y += stepY) {
+    const pL = y * w * 4;
+    const pR = (y * w + (w - 1)) * 4;
+    sumR += data[pL] + data[pR];
+    sumG += data[pL + 1] + data[pR + 1];
+    sumB += data[pL + 2] + data[pR + 2];
+    cnt += 2;
+  }
+  return {
+    r: Math.round(sumR / Math.max(1, cnt)),
+    g: Math.round(sumG / Math.max(1, cnt)),
+    b: Math.round(sumB / Math.max(1, cnt)),
+  };
+}
+
+let neuralPreloadPromise: Promise<void> | null = null;
+
+/**
+ * Quietly preloads the free client-side ISNet neural portrait segmentation model (`isnet_quint8`).
+ */
+export function preloadBackgroundNeuralModel(): Promise<void> {
+  if (neuralPreloadPromise) return neuralPreloadPromise;
+  neuralPreloadPromise = import('@imgly/background-removal')
+    .then((mod) => {
+      if (typeof mod.preload === 'function') {
+        return mod.preload({ model: 'isnet_quint8', device: 'cpu' });
+      }
+      return undefined;
+    })
+    .catch(() => {
+      neuralPreloadPromise = null;
+    });
+  return neuralPreloadPromise;
+}
+
+/**
+ * Runs 100% Free Neural Portrait Segmentation (@imgly/background-removal ISNet model)
+ * paired with optional Free Gemini Vision subjectBox/wall guidance + edge halo decontamination.
  */
 export async function removeBackgroundNeural(
   sourceCanvas: HTMLCanvasElement,
-  onProgress?: (status: string) => void
+  onProgress?: (status: string) => void,
+  aiGuide?: PortraitAiCutoutGuide | null
 ): Promise<HTMLCanvasElement> {
-  onProgress?.('Loading AI model...');
+  onProgress?.('Loading Free AI Portrait Model...');
   const blob: Blob = await new Promise((resolve, reject) =>
     sourceCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Canvas export failed'))), 'image/png')
   );
 
-  // Dynamic runtime ESM import so offline/bundled builds never fail
-  const cdnUrl: string = 'https://esm.sh/@imgly/background-removal@1.5.5';
-  const mod = await import(/* @vite-ignore */ cdnUrl);
+  const mod = await import('@imgly/background-removal');
   const removeBackground = mod.removeBackground || mod.default;
   if (typeof removeBackground !== 'function') {
     throw new Error('Neural background remover unavailable');
   }
 
-  onProgress?.('Segmenting subject...');
+  onProgress?.('AI isolating hair & subject...');
   const resultBlob: Blob = await removeBackground(blob, {
+    model: 'isnet_quint8',
+    device: 'cpu',
+    output: {
+      format: 'image/png',
+      quality: 1,
+    },
     progress: (key: string, current: number, total: number) => {
       if (total > 0) {
         const pct = Math.min(99, Math.round((current / total) * 100));
-        onProgress?.(`${key.includes('fetch') ? 'Downloading model' : 'Processing'}: ${pct}%`);
+        onProgress?.(`${key.includes('fetch') ? 'Loading AI weights' : 'AI segmenting'}: ${pct}%`);
       }
     },
   });
@@ -226,10 +542,52 @@ export async function removeBackgroundNeural(
     out.height = sourceCanvas.height;
     const ctx = out.getContext('2d')!;
     ctx.drawImage(img, 0, 0, out.width, out.height);
-    return out;
+
+    // If Free Gemini Vision gave a subjectBox, softly wipe any stray detached background blobs far outside it
+    if (aiGuide?.subjectBox) {
+      const box = aiGuide.subjectBox;
+      const scale = Math.max(box.xmax, box.ymax) > 1.5 ? 1000 : 1;
+      const minX = Math.max(0, Math.floor(((box.xmin / scale) - 0.08) * out.width));
+      const maxX = Math.min(out.width - 1, Math.ceil(((box.xmax / scale) + 0.08) * out.width));
+      const minY = Math.max(0, Math.floor(((box.ymin / scale) - 0.07) * out.height));
+      const maxY = Math.min(out.height - 1, Math.ceil(((box.ymax / scale) + 0.06) * out.height));
+
+      if (maxX > minX + 20 && maxY > minY + 20) {
+        const imgData = ctx.getImageData(0, 0, out.width, out.height);
+        const d = imgData.data;
+        for (let y = 0; y < out.height; y++) {
+          for (let x = 0; x < out.width; x++) {
+            if (x < minX || x > maxX || y < minY || y > maxY) {
+              d[(y * out.width + x) * 4 + 3] = 0;
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+    }
+
+    const wallRgb = aiGuide?.bgColorRgb || sampleBorderWallRgb(sourceCanvas);
+    return decontaminateCutoutEdges(out, wallRgb);
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/**
+ * Offline / Backup AI-Guided Cutout when neural WASM cannot download:
+ * uses Gemini subjectBox protection + wall RGB border flood-fill + edge halo decontamination.
+ */
+export function removeBackgroundSubjectAware(
+  sourceCanvas: HTMLCanvasElement,
+  aiGuide?: PortraitAiCutoutGuide | null,
+  tolerance = 42
+): HTMLCanvasElement {
+  const out = removeBackgroundSmart(sourceCanvas, tolerance);
+  if (!aiGuide?.subjectBox && !aiGuide?.bgColorRgb) {
+    return out;
+  }
+  const wallRgb = aiGuide?.bgColorRgb || sampleBorderWallRgb(sourceCanvas);
+  return decontaminateCutoutEdges(out, wallRgb);
 }
 
 /**
@@ -251,61 +609,119 @@ export function applyStudioRetouchAndFilters(
   const src = new Uint8ClampedArray(imgData.data);
   const dst = imgData.data;
 
-  // 1. Optional edge-preserving skin smoothing (fast 3x3/5x5 range-weighted blur)
+  // 1. Fast LUT-accelerated edge-preserving skin beauty smoothing (radius-2 sparse kernel when smoothing >= 30)
   const smoothAmt = Math.max(0, Math.min(1, adj.smoothing / 100));
   if (smoothAmt > 0.02) {
-    const sigmaRange = 28 * 28;
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const idx = (y * w + x) * 4;
+    const sigmaRange = 24 + smoothAmt * 14;
+    const twoSigmaSq = 2 * sigmaRange * sigmaRange;
+    const lutSize = 3072; // covers d2 up to 196608 quantized by >> 6
+    const expLut = new Float32Array(lutSize);
+    for (let k = 0; k < lutSize; k++) {
+      expLut[k] = Math.exp(-(k << 6) / twoSigmaSq);
+    }
+
+    const offsets =
+      smoothAmt >= 0.3
+        ? [
+            [-1, 0], [1, 0], [0, -1], [0, 1],
+            [-1, -1], [1, -1], [-1, 1], [1, 1],
+            [-2, 0], [2, 0], [0, -2], [0, 2],
+            [-2, -1], [2, -1], [-2, 1], [2, 1],
+          ]
+        : [
+            [-1, 0], [1, 0], [0, -1], [0, 1],
+            [-1, -1], [1, -1], [-1, 1], [1, 1],
+          ];
+    const margin = smoothAmt >= 0.3 ? 2 : 1;
+
+    for (let y = margin; y < h - margin; y++) {
+      const rowOff = y * w;
+      for (let x = margin; x < w - margin; x++) {
+        const idx = (rowOff + x) * 4;
         const a = src[idx + 3];
-        if (a < 10) continue;
+        if (a < 15) continue;
 
         const r0 = src[idx];
         const g0 = src[idx + 1];
         const b0 = src[idx + 2];
 
-        // Skin-tone affinity heuristic so eyes/hair/suit edges remain sharper
-        const isSkinLike = r0 > 65 && g0 > 40 && b0 > 25 && r0 > g0 && r0 - b0 > 12;
-        const localBlend = isSkinLike ? smoothAmt * 0.88 : smoothAmt * 0.25;
+        // Inclusive natural skin affinity heuristic (covers light, olive & South Asian brown skin tones)
+        const maxC = r0 > g0 ? (r0 > b0 ? r0 : b0) : (g0 > b0 ? g0 : b0);
+        const minC = r0 < g0 ? (r0 < b0 ? r0 : b0) : (g0 < b0 ? g0 : b0);
+        const isSkinLike =
+          r0 > 55 &&
+          g0 > 35 &&
+          b0 > 20 &&
+          r0 >= g0 - 4 &&
+          r0 - b0 >= 10 &&
+          maxC - minC <= 135;
+        const localBlend = isSkinLike ? Math.min(0.95, smoothAmt * 0.94) : smoothAmt * 0.16;
 
-        let sumR = r0, sumG = g0, sumB = b0, weightSum = 1;
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            if (dx === 0 && dy === 0) continue;
-            const nIdx = ((y + dy) * w + (x + dx)) * 4;
-            if (src[nIdx + 3] < 20) continue;
-            const dr = src[nIdx] - r0;
-            const dg = src[nIdx + 1] - g0;
-            const db = src[nIdx + 2] - b0;
-            const d2 = dr * dr + dg * dg + db * db;
-            const wgt = Math.exp(-d2 / (2 * sigmaRange));
-            sumR += src[nIdx] * wgt;
-            sumG += src[nIdx + 1] * wgt;
-            sumB += src[nIdx + 2] * wgt;
-            weightSum += wgt;
-          }
+        let sumR = r0;
+        let sumG = g0;
+        let sumB = b0;
+        let weightSum = 1;
+
+        for (let k = 0; k < offsets.length; k++) {
+          const nIdx = ((y + offsets[k][1]) * w + (x + offsets[k][0])) * 4;
+          if (src[nIdx + 3] < 24) continue;
+          const dr = src[nIdx] - r0;
+          const dg = src[nIdx + 1] - g0;
+          const db = src[nIdx + 2] - b0;
+          const d2 = dr * dr + dg * dg + db * db;
+          const lutIdx = d2 >> 6;
+          if (lutIdx >= lutSize) continue;
+          const wgt = expLut[lutIdx];
+          if (wgt < 0.02) continue;
+          sumR += src[nIdx] * wgt;
+          sumG += src[nIdx + 1] * wgt;
+          sumB += src[nIdx + 2] * wgt;
+          weightSum += wgt;
         }
 
-        dst[idx] = Math.round(r0 * (1 - localBlend) + (sumR / weightSum) * localBlend);
-        dst[idx + 1] = Math.round(g0 * (1 - localBlend) + (sumG / weightSum) * localBlend);
-        dst[idx + 2] = Math.round(b0 * (1 - localBlend) + (sumB / weightSum) * localBlend);
+        const invW = 1 / weightSum;
+        dst[idx] = Math.round(r0 * (1 - localBlend) + sumR * invW * localBlend);
+        dst[idx + 1] = Math.round(g0 * (1 - localBlend) + sumG * invW * localBlend);
+        dst[idx + 2] = Math.round(b0 * (1 - localBlend) + sumB * invW * localBlend);
       }
     }
   }
 
-  // 2. Exposure, Brightness, Contrast, Saturation, Warmth
+  // 2. Exposure, Studio Shadow Lift (Key-Light Glow), Brightness, Contrast, Saturation, Warmth
   const exposureFactor = Math.pow(2, adj.exposure / 50);
-  const brightOffset = adj.brightness * 2.2;
+  const brightOffset = adj.brightness * 2.15;
   const contrastFactor = (259 * (adj.contrast * 2.2 + 255)) / (255 * (259 - adj.contrast * 2.2));
   const satFactor = 1 + adj.saturation / 50;
-  const warmthShift = adj.warmth * 0.8;
+  const warmthShift = adj.warmth * 0.78;
+  const shadowAmt = Math.max(0, Math.min(1, (adj.shadowLift ?? 0) / 50));
+
+  // Precompute 256-entry shadow-lift tonal curve so shadows & midtones brighten smoothly without highlight clipping
+  const toneLut = shadowAmt > 0.01 ? new Uint8ClampedArray(256) : null;
+  if (toneLut) {
+    const gamma = 1 - shadowAmt * 0.34; // down to ~0.66 gamma for bright studio glow
+    for (let v = 0; v < 256; v++) {
+      const norm = v / 255;
+      const lifted = Math.pow(norm, gamma);
+      const rollOff = lifted - 0.04 * shadowAmt * Math.sin(norm * Math.PI);
+      toneLut[v] = Math.max(0, Math.min(255, Math.round(rollOff * 255)));
+    }
+  }
 
   for (let i = 0; i < dst.length; i += 4) {
     if (dst[i + 3] === 0) continue;
-    let r = dst[i] * exposureFactor + brightOffset + warmthShift;
-    let g = dst[i + 1] * exposureFactor + brightOffset;
-    let b = dst[i + 2] * exposureFactor + brightOffset - warmthShift;
+    let r = dst[i];
+    let g = dst[i + 1];
+    let b = dst[i + 2];
+
+    if (toneLut) {
+      r = toneLut[r];
+      g = toneLut[g];
+      b = toneLut[b];
+    }
+
+    r = r * exposureFactor + brightOffset + warmthShift;
+    g = g * exposureFactor + brightOffset;
+    b = b * exposureFactor + brightOffset - warmthShift;
 
     r = contrastFactor * (r - 128) + 128;
     g = contrastFactor * (g - 128) + 128;
@@ -321,21 +737,33 @@ export function applyStudioRetouchAndFilters(
     dst[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
   }
 
-  // 3. Unsharp Mask / Clarity convolution
+  // 3. Interior-only Unsharp Mask / Eye & Lip Clarity (never touches transparent borders)
   const sharpAmt = Math.max(0, Math.min(1.4, (adj.sharpness / 100) * 1.1));
   if (sharpAmt > 0.02) {
     const preSharp = new Uint8ClampedArray(dst);
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
         const idx = (y * w + x) * 4;
-        if (preSharp[idx + 3] < 20) continue;
+        if (preSharp[idx + 3] < 235) continue;
+        const nTop = ((y - 1) * w + x) * 4;
+        const nBot = ((y + 1) * w + x) * 4;
+        const nLeft = (y * w + (x - 1)) * 4;
+        const nRight = (y * w + (x + 1)) * 4;
+        if (
+          preSharp[nTop + 3] < 200 ||
+          preSharp[nBot + 3] < 200 ||
+          preSharp[nLeft + 3] < 200 ||
+          preSharp[nRight + 3] < 200
+        ) {
+          continue;
+        }
         for (let c = 0; c < 3; c++) {
           const center = preSharp[idx + c];
           const avgNeighbors =
-            (preSharp[((y - 1) * w + x) * 4 + c] +
-              preSharp[((y + 1) * w + x) * 4 + c] +
-              preSharp[(y * w + (x - 1)) * 4 + c] +
-              preSharp[(y * w + (x + 1)) * 4 + c]) *
+            (preSharp[nTop + c] +
+              preSharp[nBot + c] +
+              preSharp[nLeft + c] +
+              preSharp[nRight + c]) *
             0.25;
           const val = center + sharpAmt * (center - avgNeighbors);
           dst[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
@@ -346,6 +774,42 @@ export function applyStudioRetouchAndFilters(
 
   ctx.putImageData(imgData, 0, 0);
   return out;
+}
+
+/**
+ * Instant (<5ms) offline portrait luminance analyzer used as backup when network is unavailable.
+ */
+export function computeOfflineAutoRetouch(canvas: HTMLCanvasElement): PassportAdjustments {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  // Sample central face region (x: 25%..75%, y: 15%..70%)
+  const sx = Math.floor(w * 0.25);
+  const sy = Math.floor(h * 0.15);
+  const sw = Math.max(1, Math.floor(w * 0.5));
+  const sh = Math.max(1, Math.floor(h * 0.55));
+  const data = ctx.getImageData(sx, sy, sw, sh).data;
+
+  let lumSum = 0;
+  let cnt = 0;
+  for (let i = 0; i < data.length; i += 16) {
+    if (data[i + 3] < 128) continue;
+    lumSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    cnt++;
+  }
+  const avgLum = cnt > 0 ? lumSum / cnt : 125;
+  const deficit = Math.max(-15, Math.min(45, 148 - avgLum));
+
+  return {
+    brightness: Math.round(Math.max(6, Math.min(24, 10 + deficit * 0.28))),
+    exposure: Math.round(Math.max(2, Math.min(22, 6 + deficit * 0.25))),
+    shadowLift: Math.round(Math.max(18, Math.min(44, 24 + deficit * 0.35))),
+    contrast: 10,
+    saturation: 7,
+    warmth: 4,
+    smoothing: 72,
+    sharpness: 40,
+  };
 }
 
 /**
@@ -432,6 +896,7 @@ export function warpPerspective(
   const dstData = outImg.data;
   const maxSrcX = sw - 1.0001;
   const maxSrcY = sh - 1.0001;
+  const stride = sw * 4;
 
   for (let y = 0; y < outHeight; y++) {
     for (let x = 0; x < outWidth; x++) {
@@ -440,7 +905,6 @@ export function warpPerspective(
       let sy = (h3 * x + h4 * y + h5) / denom;
       const oIdx = (y * outWidth + x) * 4;
 
-      // Cleanly clamp points within 1.5px of the image edge so border-hugging crops never produce white 1px seams
       if (sx >= -1.5 && sx <= sw + 0.5 && sy >= -1.5 && sy <= sh + 0.5) {
         if (sx < 0) sx = 0;
         else if (sx > maxSrcX) sx = maxSrcX;
@@ -451,20 +915,79 @@ export function warpPerspective(
         const y0 = Math.floor(sy);
         const fx = sx - x0;
         const fy = sy - y0;
-        const w00 = (1 - fx) * (1 - fy);
-        const w10 = fx * (1 - fy);
-        const w01 = (1 - fx) * fy;
-        const w11 = fx * fy;
 
-        const i00 = (y0 * sw + x0) * 4;
-        const i10 = i00 + 4;
-        const i01 = i00 + sw * 4;
-        const i11 = i01 + 4;
+        if (x0 >= 1 && x0 + 2 < sw && y0 >= 1 && y0 + 2 < sh) {
+          // Sharp Catmull-Rom 4x4 Bicubic interpolation with overshoot clamping
+          const fx2 = fx * fx;
+          const fx3 = fx2 * fx;
+          const wx0 = -0.5 * fx3 + fx2 - 0.5 * fx;
+          const wx1 = 1.5 * fx3 - 2.5 * fx2 + 1.0;
+          const wx2 = -1.5 * fx3 + 2.0 * fx2 + 0.5 * fx;
+          const wx3 = 0.5 * fx3 - 0.5 * fx2;
 
-        dstData[oIdx] = Math.round(srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11);
-        dstData[oIdx + 1] = Math.round(srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11);
-        dstData[oIdx + 2] = Math.round(srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11);
-        dstData[oIdx + 3] = 255;
+          const fy2 = fy * fy;
+          const fy3 = fy2 * fy;
+          const wy0 = -0.5 * fy3 + fy2 - 0.5 * fy;
+          const wy1 = 1.5 * fy3 - 2.5 * fy2 + 1.0;
+          const wy2 = -1.5 * fy3 + 2.0 * fy2 + 0.5 * fy;
+          const wy3 = 0.5 * fy3 - 0.5 * fy2;
+
+          const row0 = (y0 - 1) * stride + (x0 - 1) * 4;
+          const row1 = row0 + stride;
+          const row2 = row1 + stride;
+          const row3 = row2 + stride;
+
+          for (let c = 0; c < 3; c++) {
+            const p0 =
+              srcData[row0 + c] * wx0 +
+              srcData[row0 + 4 + c] * wx1 +
+              srcData[row0 + 8 + c] * wx2 +
+              srcData[row0 + 12 + c] * wx3;
+            const p1 =
+              srcData[row1 + c] * wx0 +
+              srcData[row1 + 4 + c] * wx1 +
+              srcData[row1 + 8 + c] * wx2 +
+              srcData[row1 + 12 + c] * wx3;
+            const p2 =
+              srcData[row2 + c] * wx0 +
+              srcData[row2 + 4 + c] * wx1 +
+              srcData[row2 + 8 + c] * wx2 +
+              srcData[row2 + 12 + c] * wx3;
+            const p3 =
+              srcData[row3 + c] * wx0 +
+              srcData[row3 + 4 + c] * wx1 +
+              srcData[row3 + 8 + c] * wx2 +
+              srcData[row3 + 12 + c] * wx3;
+
+            let val = p0 * wy0 + p1 * wy1 + p2 * wy2 + p3 * wy3;
+            // Clamp gentle overshoot against central 2x2 neighborhood to prevent halos on sharp NID ink
+            const c00 = srcData[row1 + 4 + c];
+            const c10 = srcData[row1 + 8 + c];
+            const c01 = srcData[row2 + 4 + c];
+            const c11 = srcData[row2 + 8 + c];
+            const minV = Math.min(c00, c10, c01, c11) - 10;
+            const maxV = Math.max(c00, c10, c01, c11) + 10;
+            if (val < minV) val = minV;
+            else if (val > maxV) val = maxV;
+            dstData[oIdx + c] = val < 0 ? 0 : val > 255 ? 255 : Math.round(val);
+          }
+          dstData[oIdx + 3] = 255;
+        } else {
+          const w00 = (1 - fx) * (1 - fy);
+          const w10 = fx * (1 - fy);
+          const w01 = (1 - fx) * fy;
+          const w11 = fx * fy;
+
+          const i00 = (y0 * sw + x0) * 4;
+          const i10 = i00 + 4;
+          const i01 = i00 + stride;
+          const i11 = i01 + 4;
+
+          dstData[oIdx] = Math.round(srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11);
+          dstData[oIdx + 1] = Math.round(srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11);
+          dstData[oIdx + 2] = Math.round(srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11);
+          dstData[oIdx + 3] = 255;
+        }
       } else {
         dstData[oIdx] = 255;
         dstData[oIdx + 1] = 255;
@@ -491,6 +1014,7 @@ export function rotateCanvasDegrees(
   out.width = swap ? source.height : source.width;
   out.height = swap ? source.width : source.height;
   const ctx = out.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
   ctx.translate(out.width / 2, out.height / 2);
   ctx.rotate((degrees * Math.PI) / 180);
   ctx.drawImage(source, -source.width / 2, -source.height / 2);
@@ -643,8 +1167,290 @@ export function refineAndInsetCardCorners(
 }
 
 /**
+ * Scores a warped horizontal ID card thumbnail (landscape W > H) for upright reading orientation.
+ * Combines Front cues (left portrait box + top header emblem), Back cues (bottom PDF417 barcode /
+ * 3-line MRZ band vs upper address block), universal left-aligned text margins, and Bengali Matra /
+ * Latin ascender top-heavy character ink distribution.
+ */
+function scoreIdCardUprightFeatures(canvas: HTMLCanvasElement): {
+  uprightScore: number;
+  frontLikelihood: number;
+  backLikelihood: number;
+} {
+  const cw = canvas.width;
+  const ch = canvas.height;
+  const d = canvas.getContext('2d')!.getImageData(0, 0, cw, ch).data;
+
+  const total = cw * ch;
+  const lum = new Float32Array(total);
+  const chroma = new Float32Array(total);
+  const isGreen = new Uint8Array(total);
+  const isRed = new Uint8Array(total);
+  const coreLums: number[] = [];
+
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const idx = y * cw + x;
+      const p = idx * 4;
+      const r = d[p];
+      const g = d[p + 1];
+      const b = d[p + 2];
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      lum[idx] = l;
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      chroma[idx] = maxC - minC;
+      if (g > r + 10 && g > b + 8) isGreen[idx] = 1;
+      if (r > g + 22 && r > b + 20) isRed[idx] = 1;
+      if (x > cw * 0.08 && x < cw * 0.92 && y > ch * 0.08 && y < ch * 0.92) {
+        coreLums.push(l);
+      }
+    }
+  }
+
+  coreLums.sort((a, b) => a - b);
+  const bgLum = coreLums[Math.floor(coreLums.length * 0.84)] || 220;
+  const inkThresh = Math.max(75, Math.min(182, bgLum - 26));
+
+  // 1. Portrait Photo Box Asymmetry (Front ID Cards keep portrait on LEFT x: 3%..32%, y: 18%..84%)
+  const measurePhotoRegion = (x0f: number, x1f: number, y0f: number, y1f: number) => {
+    const x0 = Math.floor(cw * x0f);
+    const x1 = Math.floor(cw * x1f);
+    const y0 = Math.floor(ch * y0f);
+    const y1 = Math.floor(ch * y1f);
+    let active = 0;
+    let rich = 0;
+    let count = 0;
+    let upperActive = 0;
+    let upperCount = 0;
+    let lowerActive = 0;
+    let lowerCount = 0;
+    const yMid = Math.floor((y0 + y1) * 0.5);
+
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const idx = y * cw + x;
+        const isContent = lum[idx] < inkThresh || chroma[idx] > 16;
+        if (isContent) active++;
+        if (chroma[idx] > 20 || lum[idx] < inkThresh - 22) rich++;
+        count++;
+        if (y < yMid) {
+          if (isContent) upperActive++;
+          upperCount++;
+        } else {
+          if (isContent) lowerActive++;
+          lowerCount++;
+        }
+      }
+    }
+    const density = count > 0 ? active / count : 0;
+    const richDensity = count > 0 ? rich / count : 0;
+    const upperDens = upperCount > 0 ? upperActive / upperCount : 0;
+    const lowerDens = lowerCount > 0 ? lowerActive / lowerCount : 0;
+    // Upright human head-and-shoulders photo tends to fill shoulders wider in lower half
+    const shoulderBonus = lowerDens > upperDens * 1.05 ? (lowerDens - upperDens) * 20 : 0;
+    return { score: density * 0.65 + richDensity * 0.55, density, shoulderBonus };
+  };
+
+  const leftPhoto = measurePhotoRegion(0.03, 0.31, 0.20, 0.85);
+  const rightMirrorPhoto = measurePhotoRegion(0.69, 0.97, 0.15, 0.80);
+  const portraitDelta = leftPhoto.score - rightMirrorPhoto.score;
+  const maxPhotoSide = Math.max(leftPhoto.density, rightMirrorPhoto.density);
+  const isLikelyPortraitFront =
+    maxPhotoSide > 0.24 && Math.abs(leftPhoto.density - rightMirrorPhoto.density) > 0.09;
+
+  const portraitBias =
+    portraitDelta * 95 +
+    (leftPhoto.density > rightMirrorPhoto.density + 0.08 ? leftPhoto.shoulderBonus : 0);
+
+  // 2. Top Official Header / Flag Emblem vs Bottom Band (color emblems & top-left crest, NOT generic black ink)
+  const measureBannerColor = (y0f: number, y1f: number) => {
+    const y0 = Math.floor(ch * y0f);
+    const y1 = Math.floor(ch * y1f);
+    const x0 = Math.floor(cw * 0.03);
+    const x1 = Math.floor(cw * 0.97);
+    let score = 0;
+    let totalPx = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const idx = y * cw + x;
+        const leftBoost = x < cw * 0.45 ? 1.35 : 1.0;
+        if (isGreen[idx]) score += 2.6 * leftBoost;
+        else if (isRed[idx]) score += 2.0 * leftBoost;
+        else if (chroma[idx] > 24) score += 0.9 * leftBoost;
+        totalPx++;
+      }
+    }
+    return totalPx > 0 ? (score / totalPx) * 100 : 0;
+  };
+
+  const topBannerColor = measureBannerColor(0.02, 0.25);
+  const botBannerColor = measureBannerColor(0.75, 0.98);
+  const bannerColorBias = (topBannerColor - botBannerColor) * 3.2;
+
+  // 3. Back Card PDF417 Barcode & 3-Line MRZ Band (x: 5%..95%)
+  // Both Old NID Back (PDF417 at y: 50%..88%) & Smart NID Back (Barcode 44%..68% + MRZ 68%..95%)
+  // concentrate extreme high-frequency horizontal bar alternations in the LOWER HALF (y: 52%..96%).
+  const rowTransitions = new Float32Array(ch);
+  const rowInkFrac = new Float32Array(ch);
+  const rowWideSpan = new Float32Array(ch);
+
+  const bx0 = Math.floor(cw * 0.04);
+  const bx1 = Math.floor(cw * 0.96);
+  const spanW = Math.max(1, bx1 - bx0);
+
+  for (let y = 0; y < ch; y++) {
+    let trans = 0;
+    let inkCnt = 0;
+    let firstInk = -1;
+    let lastInk = -1;
+    let prevIsInk = lum[y * cw + bx0] < inkThresh;
+
+    for (let x = bx0; x < bx1; x++) {
+      const idx = y * cw + x;
+      const isInk = lum[idx] < inkThresh;
+      if (isInk) {
+        inkCnt++;
+        if (firstInk < 0) firstInk = x;
+        lastInk = x;
+      }
+      if (x > bx0 && (x - bx0) % 2 === 0) {
+        const lPrev = lum[y * cw + (x - 2)];
+        const lCur = lum[idx];
+        if ((isInk !== prevIsInk && Math.abs(lCur - lPrev) > 16) || Math.abs(lCur - lPrev) > 34) {
+          trans++;
+        }
+        prevIsInk = isInk;
+      }
+    }
+    rowTransitions[y] = trans;
+    rowInkFrac[y] = inkCnt / spanW;
+    rowWideSpan[y] = firstInk >= 0 ? (lastInk - firstInk) / spanW : 0;
+  }
+
+  let topBarcodeEnergy = 0;
+  let botBarcodeEnergy = 0;
+  for (let y = Math.floor(ch * 0.04); y < Math.floor(ch * 0.48); y++) {
+    if (rowTransitions[y] >= 16 && rowWideSpan[y] > 0.42) {
+      topBarcodeEnergy += (rowTransitions[y] - 12) * Math.min(1.2, rowWideSpan[y]);
+    }
+  }
+  for (let y = Math.floor(ch * 0.52); y < Math.floor(ch * 0.96); y++) {
+    if (rowTransitions[y] >= 16 && rowWideSpan[y] > 0.42) {
+      botBarcodeEnergy += (rowTransitions[y] - 12) * Math.min(1.2, rowWideSpan[y]);
+    }
+  }
+
+  const maxBarcodeHalf = Math.max(topBarcodeEnergy, botBarcodeEnergy);
+  const barcodeWeight = isLikelyPortraitFront ? 0.08 : 0.28;
+  const barcodeBottomBias = (botBarcodeEnergy - topBarcodeEnergy) * barcodeWeight;
+
+  // 4. Universal Left-Aligned Text & Ink Start Asymmetry (y: 0.14..0.86)
+  // Upright cards align fields, portraits, addresses & labels flush left (x: 0.04..0.34), leaving right (x: 0.66..0.96) lighter.
+  let leftMarginInk = 0;
+  let rightMarginInk = 0;
+  let marginSamples = 0;
+  for (let y = Math.floor(ch * 0.14); y < Math.floor(ch * 0.86); y++) {
+    for (let x = Math.floor(cw * 0.04); x < Math.floor(cw * 0.34); x++) {
+      if (lum[y * cw + x] < inkThresh) leftMarginInk++;
+      marginSamples++;
+    }
+    for (let x = Math.floor(cw * 0.66); x < Math.floor(cw * 0.96); x++) {
+      if (lum[y * cw + x] < inkThresh) rightMarginInk++;
+    }
+  }
+  const leftAlignBias =
+    marginSamples > 0 ? ((leftMarginInk - rightMarginInk) / marginSamples) * 95 : 0;
+
+  // 5. Bengali Matra & Latin Ascender Top-Heavy Character Row Bias (y: 0.08..0.92)
+  // Upright Bengali text carries its thick horizontal Matra bar along the TOP of each text row.
+  let matraTopRows = 0;
+  let matraBotRows = 0;
+  let bandStart = -1;
+  for (let y = Math.floor(ch * 0.08); y <= Math.floor(ch * 0.92); y++) {
+    const isTextLikeRow =
+      rowInkFrac[y] >= 0.025 && rowInkFrac[y] <= 0.34 && rowTransitions[y] >= 5;
+    if (isTextLikeRow && bandStart < 0) {
+      bandStart = y;
+    } else if ((!isTextLikeRow || y === Math.floor(ch * 0.92)) && bandStart >= 0) {
+      const bandEnd = isTextLikeRow ? y : y - 1;
+      const bandH = bandEnd - bandStart + 1;
+      if (bandH >= 4 && bandH <= 16) {
+        const half = Math.floor(bandH / 2);
+        let topSum = 0;
+        let botSum = 0;
+        for (let r = bandStart; r < bandStart + half; r++) topSum += rowInkFrac[r];
+        for (let r = bandEnd - half + 1; r <= bandEnd; r++) botSum += rowInkFrac[r];
+        if (topSum > botSum * 1.06) matraTopRows++;
+        else if (botSum > topSum * 1.06) matraBotRows++;
+      }
+      bandStart = -1;
+    }
+  }
+  const matraBias = (matraTopRows - matraBotRows) * 2.2;
+
+  // 6. Signature / Footer Whitespace Check (bottom-right x: 0.72..0.96, y: 0.78..0.96 is typically cleaner than top-left)
+  let topLeftDark = 0;
+  let botRightDark = 0;
+  let cornerCount = 0;
+  for (let y = Math.floor(ch * 0.04); y < Math.floor(ch * 0.22); y++) {
+    for (let x = Math.floor(cw * 0.04); x < Math.floor(cw * 0.28); x++) {
+      if (lum[y * cw + x] < inkThresh) topLeftDark++;
+      cornerCount++;
+    }
+  }
+  for (let y = Math.floor(ch * 0.78); y < Math.floor(ch * 0.96); y++) {
+    for (let x = Math.floor(cw * 0.72); x < Math.floor(cw * 0.96); x++) {
+      if (lum[y * cw + x] < inkThresh) botRightDark++;
+    }
+  }
+  const cornerFlowBias =
+    cornerCount > 0 ? ((topLeftDark - botRightDark) / cornerCount) * 14 : 0;
+
+  const uprightScore =
+    portraitBias +
+    bannerColorBias +
+    barcodeBottomBias +
+    leftAlignBias +
+    matraBias +
+    cornerFlowBias;
+
+  const frontLikelihood =
+    (leftPhoto.density - rightMirrorPhoto.density) * 65 +
+    topBannerColor * 2.5 -
+    maxBarcodeHalf * 0.08;
+
+  const backLikelihood =
+    maxBarcodeHalf * 0.28 +
+    (maxPhotoSide < 0.26 ? 18 : -25) -
+    topBannerColor * 1.5;
+
+  return { uprightScore, frontLikelihood, backLikelihood };
+}
+
+/**
+ * Classifies an already-upright warped ID card canvas as Front, Back, or Unknown.
+ */
+export function classifyIdCardSideFromCanvas(
+  cardCanvas: HTMLCanvasElement
+): { side: 'front' | 'back' | 'unknown'; confidence: number } {
+  const thumbW = 240;
+  const thumbH = 152;
+  const c = document.createElement('canvas');
+  c.width = thumbW;
+  c.height = thumbH;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(cardCanvas, 0, 0, thumbW, thumbH);
+  const { frontLikelihood, backLikelihood } = scoreIdCardUprightFeatures(c);
+  const diff = frontLikelihood - backLikelihood;
+  if (diff > 14) return { side: 'front', confidence: diff };
+  if (diff < -14) return { side: 'back', confidence: -diff };
+  return { side: 'unknown', confidence: Math.abs(diff) };
+}
+
+/**
  * Determines the exact clockwise rotation (0, 90, 180, or 270) needed to make a warped ID card
- * stand in upright horizontal reading orientation.
+ * stand in upright horizontal reading orientation — even when photographed sideways or upside-down (180°).
  */
 export function detectUprightCardRotation(
   img: HTMLImageElement,
@@ -663,67 +1469,52 @@ export function detectUprightCardRotation(
       Math.hypot(px[2].x - px[1].x, px[2].y - px[1].y)) *
     0.5;
 
-  const isVerticalInImage = avgH > avgW * 1.12;
-  let baseRot: 0 | 90 | 180 | 270 = hintRotation;
-  if (isVerticalInImage && (baseRot === 0 || baseRot === 180)) {
-    baseRot = 90;
-  } else if (!isVerticalInImage && (baseRot === 90 || baseRot === 270)) {
-    baseRot = 0;
+  const isVerticalInImage = avgH > avgW * 1.08;
+  const isHorizontalInImage = avgW > avgH * 1.08;
+
+  let candidates: Array<0 | 90 | 180 | 270>;
+  if (isVerticalInImage) {
+    candidates = [90, 270];
+  } else if (isHorizontalInImage) {
+    candidates = [0, 180];
+  } else {
+    // Near-square perspective crop: test all 4 orientations cleanly
+    candidates = [0, 90, 180, 270];
   }
 
-  // Quick upright check (0 vs 180, or 90 vs 270) on a small warped preview
-  const isQuarter = baseRot === 90 || baseRot === 270;
-  const thumbW = isQuarter ? 128 : 202;
-  const thumbH = isQuarter ? 202 : 128;
-  const warped = warpPerspective(img, corners, thumbW, thumbH);
-  const cand0 = baseRot !== 0 ? rotateCanvasDegrees(warped, baseRot) : warped;
+  let bestRot: 0 | 90 | 180 | 270 =
+    candidates.includes(hintRotation) ? hintRotation : candidates[0];
+  let bestScore = -Infinity;
 
-  const scoreUprightLandscape = (canvas: HTMLCanvasElement): number => {
-    const cw = canvas.width;
-    const ch = canvas.height;
-    const d = canvas.getContext('2d')!.getImageData(0, 0, cw, ch).data;
-    let topHeaderScore = 0;
-    let botHeaderScore = 0;
+  // Cache warped horizontal and vertical base thumbnails so we warp at most twice
+  let warpedHoriz: HTMLCanvasElement | null = null;
+  let warpedVert: HTMLCanvasElement | null = null;
 
-    // Bangladesh NID Front has green/red header emblem in top 24% & Back has dark stripe/address in top 28%
-    for (let y = Math.floor(ch * 0.03); y < Math.floor(ch * 0.25); y++) {
-      for (let x = Math.floor(cw * 0.04); x < Math.floor(cw * 0.96); x += 2) {
-        const i = (y * cw + x) * 4;
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        const maxC = Math.max(r, g, b);
-        const minC = Math.min(r, g, b);
-        const chroma = maxC - minC;
-        const isGreenOrRed = (g > r + 15 && g > b + 12) || (r > g + 25 && r > b + 25);
-        const isDarkStripe = maxC < 75;
-        if (isGreenOrRed) topHeaderScore += 2.6;
-        else if (chroma > 28) topHeaderScore += 0.8;
-        else if (isDarkStripe) topHeaderScore += 0.9;
-      }
+  for (const rot of candidates) {
+    const isQuarter = rot === 90 || rot === 270;
+    let base: HTMLCanvasElement;
+    if (isQuarter) {
+      if (!warpedVert) warpedVert = warpPerspective(img, corners, 190, 300);
+      base = warpedVert;
+    } else {
+      if (!warpedHoriz) warpedHoriz = warpPerspective(img, corners, 300, 190);
+      base = warpedHoriz;
     }
+    const oriented = rot !== 0 ? rotateCanvasDegrees(base, rot) : base;
+    const { uprightScore } = scoreIdCardUprightFeatures(oriented);
 
-    for (let y = Math.floor(ch * 0.75); y < Math.floor(ch * 0.97); y++) {
-      for (let x = Math.floor(cw * 0.04); x < Math.floor(cw * 0.96); x += 2) {
-        const i = (y * cw + x) * 4;
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        const maxC = Math.max(r, g, b);
-        const minC = Math.min(r, g, b);
-        const chroma = maxC - minC;
-        const isGreenOrRed = (g > r + 15 && g > b + 12) || (r > g + 25 && r > b + 25);
-        const isDarkStripe = maxC < 75;
-        if (isGreenOrRed) botHeaderScore += 2.6;
-        else if (chroma > 28) botHeaderScore += 0.8;
-        else if (isDarkStripe) botHeaderScore += 0.9;
-      }
+    // Subtle CR80 aspect tie-breaker if card isn't square
+    const matchesCr80 =
+      (isQuarter && avgH >= avgW) || (!isQuarter && avgW >= avgH);
+    const totalScore = uprightScore + (matchesCr80 ? 6 : 0);
+
+    if (totalScore > bestScore) {
+      bestScore = totalScore;
+      bestRot = rot;
     }
-
-    return topHeaderScore - botHeaderScore;
-  };
-
-  const uprightDelta = scoreUprightLandscape(cand0);
-  if (uprightDelta < -45) {
-    return (((baseRot + 180) % 360) as 0 | 90 | 180 | 270);
   }
-  return baseRot;
+
+  return bestRot;
 }
 
 /**
@@ -912,11 +1703,21 @@ export function detectIdCardCornersLocal(
     }
   }
 
-  // Validate component size (must be between 6% and 92% of image area)
+  // Validate component size (if photo is already a pre-cropped full-bleed card > 92% or fallback box, still auto-detect upright rotation!)
   const areaFrac = bestComp.length / (w * h);
   if (areaFrac < 0.06 || areaFrac > 0.94) {
-    const fallback = createCenteredCr80Box(natW, natH);
-    return { corners: fallback.corners, rotationNeeded: fallback.rotation };
+    const imgRatio = Math.max(natW, natH) / Math.max(1, Math.min(natW, natH));
+    const isAlreadyCr80Framed = areaFrac > 0.9 && imgRatio >= 1.32 && imgRatio <= 1.85;
+    const fallbackCorners: [CornerPoint, CornerPoint, CornerPoint, CornerPoint] = isAlreadyCr80Framed
+      ? [
+          { x: 0.012, y: 0.012 },
+          { x: 0.988, y: 0.012 },
+          { x: 0.988, y: 0.988 },
+          { x: 0.012, y: 0.988 },
+        ]
+      : createCenteredCr80Box(natW, natH).corners;
+    const rotationNeeded = detectUprightCardRotation(img, fallbackCorners, 0);
+    return { corners: fallbackCorners, rotationNeeded };
   }
 
   // 5. Extract Outer Convex Scanline Boundary Points (automatically bridges any internal photo/barcode holes)
@@ -1163,7 +1964,8 @@ export function applyScannerFilter(
   mode: ScannerFilterMode,
   brightness: number,
   contrast: number,
-  cleanupStrength = 65
+  cleanupStrength = 65,
+  options?: { preserveCardArt?: boolean; printInkBoost?: number }
 ): string {
   const w = flattenedCanvas.width;
   const h = flattenedCanvas.height;
@@ -1178,11 +1980,482 @@ export function applyScannerFilter(
 
   const brightOffset = brightness * 2.0;
   const contrastFactor = (259 * (contrast * 2.0 + 255)) / (255 * (259 - contrast * 2.0));
+  const preserveCardArt = Boolean(options?.preserveCardArt);
+  const rawInkBoost = options?.printInkBoost ?? 70;
+  const inkAmt = Math.max(0, Math.min(1, rawInkBoost / 100));
+
+  // Protect natural portrait skin tones from harsh black crush
+  const isWarmSkinTone = (r: number, g: number, b: number, lum: number, sat: number) =>
+    r > g && g > b && r - b > 16 && sat > 0.16 && lum > 52 && lum < 232;
+
+  // Shared 2-scale Luminance Unsharp Mask (radius-1 fine ink crispness + radius-2 lens de-blur, zero color halo)
+  const applyMultiScaleLuminanceSharpen = (
+    buf: Uint8ClampedArray,
+    fineAmt: number,
+    medAmt: number,
+    noiseGate = 2.4
+  ) => {
+    const total = w * h;
+    const lumArr = new Float32Array(total);
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      lumArr[i] = 0.299 * buf[p] + 0.587 * buf[p + 1] + 0.114 * buf[p + 2];
+    }
+
+    // Separable 5-tap Gaussian blur [1, 4, 6, 4, 1] / 16 on luminance
+    const tmpBlur = new Float32Array(total);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const xm2 = x >= 2 ? x - 2 : 0;
+        const xm1 = x >= 1 ? x - 1 : 0;
+        const xp1 = x + 1 < w ? x + 1 : w - 1;
+        const xp2 = x + 2 < w ? x + 2 : w - 1;
+        tmpBlur[row + x] =
+          (lumArr[row + xm2] +
+            lumArr[row + xm1] * 4 +
+            lumArr[row + x] * 6 +
+            lumArr[row + xp1] * 4 +
+            lumArr[row + xp2]) *
+          0.0625;
+      }
+    }
+
+    const blur5 = new Float32Array(total);
+    for (let y = 0; y < h; y++) {
+      const ym2 = (y >= 2 ? y - 2 : 0) * w;
+      const ym1 = (y >= 1 ? y - 1 : 0) * w;
+      const y0 = y * w;
+      const yp1 = (y + 1 < h ? y + 1 : h - 1) * w;
+      const yp2 = (y + 2 < h ? y + 2 : h - 1) * w;
+      for (let x = 0; x < w; x++) {
+        blur5[y0 + x] =
+          (tmpBlur[ym2 + x] +
+            tmpBlur[ym1 + x] * 4 +
+            tmpBlur[y0 + x] * 6 +
+            tmpBlur[yp1 + x] * 4 +
+            tmpBlur[yp2 + x]) *
+          0.0625;
+      }
+    }
+
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        const L = lumArr[idx];
+        const avg4 =
+          (lumArr[idx - 1] + lumArr[idx + 1] + lumArr[idx - w] + lumArr[idx + w]) * 0.25;
+        const fineDetail = L - avg4;
+        const medDetail = L - blur5[idx];
+
+        const absMed = Math.abs(medDetail);
+        if (absMed <= noiseGate && Math.abs(fineDetail) <= noiseGate) continue;
+
+        // Smooth noise coring weight (0 at noiseGate -> 1 above noiseGate*2)
+        const coring = Math.min(1, Math.max(0, (Math.max(absMed, Math.abs(fineDetail)) - noiseGate) / (noiseGate * 1.4)));
+        let boost = (fineDetail * fineAmt + medDetail * medAmt) * coring;
+        if (boost > 44) boost = 44;
+        else if (boost < -44) boost = -44;
+
+        const p = idx * 4;
+        const r = buf[p] + boost;
+        const g = buf[p + 1] + boost;
+        const b = buf[p + 2] + boost;
+        buf[p] = r < 0 ? 0 : r > 255 ? 255 : r;
+        buf[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+        buf[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      }
+    }
+  };
+
+  // Print-ink calibration pass for magic / grayscale / original so physical printers lay rich black & vivid stamp ink
+  const applyPrintInkCalibration = (
+    buf: Uint8ClampedArray,
+    strength: number,
+    preservePhotoTones: boolean
+  ) => {
+    if (strength <= 0.01) return;
+    const total = w * h;
+    const lumArr = new Float32Array(total);
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      lumArr[i] = 0.299 * buf[p] + 0.587 * buf[p + 1] + 0.114 * buf[p + 2];
+    }
+
+    const integral = new Float64Array((w + 1) * (h + 1));
+    for (let y = 1; y <= h; y++) {
+      let rowSum = 0;
+      const rowOff = (y - 1) * w;
+      const curRow = y * (w + 1);
+      const prevRow = (y - 1) * (w + 1);
+      for (let x = 1; x <= w; x++) {
+        rowSum += lumArr[rowOff + x - 1];
+        integral[curRow + x] = integral[prevRow + x] + rowSum;
+      }
+    }
+
+    const rad = Math.max(9, Math.min(18, Math.round(Math.min(w, h) / 68)));
+    const blackFloor = 10 + strength * 22;
+
+    for (let y = 0; y < h; y++) {
+      const y1 = Math.max(0, y - rad);
+      const y2 = Math.min(h - 1, y + rad);
+      for (let x = 0; x < w; x++) {
+        const x1 = Math.max(0, x - rad);
+        const x2 = Math.min(w - 1, x + rad);
+        const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+        const localMean =
+          (integral[(y2 + 1) * (w + 1) + (x2 + 1)] -
+            integral[y1 * (w + 1) + (x2 + 1)] -
+            integral[(y2 + 1) * (w + 1) + x1] +
+            integral[y1 * (w + 1) + x1]) /
+          count;
+
+        const p = (y * w + x) * 4;
+        let r = buf[p];
+        let g = buf[p + 1];
+        let b = buf[p + 2];
+        const lum = lumArr[y * w + x];
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const sat = maxC > 1 ? (maxC - minC) / maxC : 0;
+        const localDrop = localMean - lum;
+        const skinGuard = preservePhotoTones && isWarmSkinTone(r, g, b, lum, sat);
+
+        if (skinGuard) continue;
+
+        if (localDrop >= 3.8 && lum < 236 && sat < 0.25 && (!preservePhotoTones || localMean > 92)) {
+          // Thin strokes, faint scanned text, signatures & dense barcodes
+          const strokeBoost = Math.min(1, (localDrop - 3.8) / 24);
+          const darkenRatio = Math.min(0.84, 0.28 + strength * 0.52);
+          const targetLum = Math.max(
+            0,
+            lum * (1 - strokeBoost * darkenRatio) - strokeBoost * (6 + strength * 20)
+          );
+          const scale = lum > 1 ? targetLum / lum : 1;
+          r *= scale;
+          g *= scale;
+          b *= scale;
+        } else if (sat >= 0.25 && localDrop >= 4.0 && lum < 228) {
+          // Blue ballpoint signatures, red official stamps & colored headers
+          const strokeBoost = Math.min(1, (localDrop - 4.0) / 28);
+          const darken = 1 - Math.min(0.42, (0.12 + strength * 0.28) * strokeBoost);
+          r *= darken;
+          g *= darken;
+          b *= darken;
+          const gLum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const satBoost = 1 + strength * 0.18;
+          r = gLum + satBoost * (r - gLum);
+          g = gLum + satBoost * (g - gLum);
+          b = gLum + satBoost * (b - gLum);
+        } else if (sat < 0.22 && lum < 160) {
+          // Smooth black-point anchor for solid fills, thick text interiors & dark borders
+          const t = Math.max(0, (lum - blackFloor * 0.55) / (160 - blackFloor * 0.55));
+          const targetLum = 160 * Math.pow(t, 1.18 + strength * 0.55);
+          const scale = lum > 1 ? targetLum / lum : 1;
+          r *= scale;
+          g *= scale;
+          b *= scale;
+        }
+
+        buf[p] = r < 0 ? 0 : r > 255 ? 255 : r;
+        buf[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+        buf[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      }
+    }
+  };
 
   if (mode === 'magic_pro') {
     const clean = Math.max(0, Math.min(1, cleanupStrength / 100));
 
-    // 1. Large-Scale Smooth Paper Illumination Grid (~75-95px cells so text paragraphs NEVER get mistaken for paper!)
+    if (preserveCardArt) {
+      // =========================================================================
+      // STUDIO ID CARD CLARITY ENGINE (Fresh Clean + Rich Print Ink + Full Art Preservation)
+      // Removes shadows, dimness & yellow cast WITHOUT bleaching Shapla watermarks,
+      // security guilloche waves, pastel card patterns, portrait skin tones, or tiny text!
+      // =========================================================================
+      const gW = Math.max(10, Math.min(20, Math.round(w / 82)));
+      const gH = Math.max(8, Math.min(18, Math.round(h / 82)));
+      const cellW = w / gW;
+      const cellH = h / gH;
+      const illLum = new Float32Array(gW * gH);
+      const allSurfaceLums: number[] = [];
+
+      // Collect neutral bright pixels across the card to correct ambient lighting color cast only
+      let neutR = 0;
+      let neutG = 0;
+      let neutB = 0;
+      let neutCnt = 0;
+
+      for (let gy = 0; gy < gH; gy++) {
+        const y0 = Math.floor(gy * cellH);
+        const y1 = Math.min(h, Math.ceil((gy + 1) * cellH));
+        for (let gx = 0; gx < gW; gx++) {
+          const x0 = Math.floor(gx * cellW);
+          const x1 = Math.min(w, Math.ceil((gx + 1) * cellW));
+          const lums: number[] = [];
+          const step = Math.max(2, Math.round(Math.min(cellW, cellH) / 18));
+          for (let y = y0; y < y1; y += step) {
+            for (let x = x0; x < x1; x += step) {
+              const p = (y * w + x) * 4;
+              const r = d[p];
+              const g = d[p + 1];
+              const b = d[p + 2];
+              const l = 0.299 * r + 0.587 * g + 0.114 * b;
+              lums.push(l);
+              const maxC = Math.max(r, g, b);
+              const minC = Math.min(r, g, b);
+              const sat = maxC > 1 ? (maxC - minC) / maxC : 0;
+              if (l > 135 && sat < 0.14) {
+                neutR += r;
+                neutG += g;
+                neutB += b;
+                neutCnt++;
+              }
+            }
+          }
+          lums.sort((a, b) => a - b);
+          const pIdx = Math.min(lums.length - 1, Math.floor(lums.length * 0.92));
+          const val = Math.max(85, lums[pIdx] || 215);
+          illLum[gy * gW + gx] = val;
+          allSurfaceLums.push(val);
+        }
+      }
+
+      allSurfaceLums.sort((a, b) => a - b);
+      const globalCardRef = allSurfaceLums[Math.floor(allSurfaceLums.length * 0.72)] || 218;
+
+      // Subtle global white-balance cast correction (clamped to preserve pastel card hues)
+      let wbR = 1;
+      let wbG = 1;
+      let wbB = 1;
+      if (neutCnt > 40) {
+        const avgNeutR = neutR / neutCnt;
+        const avgNeutG = neutG / neutCnt;
+        const avgNeutB = neutB / neutCnt;
+        const avgGray = (avgNeutR + avgNeutG + avgNeutB) / 3;
+        const wbStrength = 0.42 + clean * 0.28;
+        wbR = 1 + (Math.max(0.88, Math.min(1.14, avgGray / Math.max(40, avgNeutR))) - 1) * wbStrength;
+        wbG = 1 + (Math.max(0.88, Math.min(1.14, avgGray / Math.max(40, avgNeutG))) - 1) * wbStrength;
+        wbB = 1 + (Math.max(0.88, Math.min(1.14, avgGray / Math.max(40, avgNeutB))) - 1) * wbStrength;
+      }
+
+      // Smooth & protect portrait/emblem cells in illumination map
+      const fixed = new Float32Array(illLum.length);
+      for (let gy = 0; gy < gH; gy++) {
+        for (let gx = 0; gx < gW; gx++) {
+          const centerV = illLum[gy * gW + gx];
+          let maxNear = centerV;
+          for (let dy = -2; dy <= 2; dy++) {
+            const ny = gy + dy;
+            if (ny < 0 || ny >= gH) continue;
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = gx + dx;
+              if (nx < 0 || nx >= gW) continue;
+              const v = illLum[ny * gW + nx];
+              if (v > maxNear) maxNear = v;
+            }
+          }
+          if (centerV < globalCardRef * 0.72 && maxNear > centerV + 18) {
+            fixed[gy * gW + gx] = maxNear * 0.86 + centerV * 0.14;
+          } else {
+            fixed[gy * gW + gx] = centerV * 0.82 + maxNear * 0.18;
+          }
+        }
+      }
+      illLum.set(fixed);
+
+      const tmpGrid = new Float32Array(illLum.length);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let gy = 0; gy < gH; gy++) {
+          for (let gx = 0; gx < gW; gx++) {
+            let sum = 0;
+            let wSum = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = gy + dy;
+              if (ny < 0 || ny >= gH) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = gx + dx;
+                if (nx < 0 || nx >= gW) continue;
+                const wgt = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1;
+                sum += illLum[ny * gW + nx] * wgt;
+                wSum += wgt;
+              }
+            }
+            tmpGrid[gy * gW + gx] = sum / wSum;
+          }
+        }
+        illLum.set(tmpGrid);
+      }
+
+      // 2. Luminance-Dominant Shadow Removal (levels dimness/shadows without neutralizing card art colors!)
+      const normBuf = new Uint8ClampedArray(d.length);
+      const normLum = new Float32Array(w * h);
+      const shadowBlend = 0.50 + clean * 0.34;
+      const targetCardLum = 242 + clean * 8; // 242..250 bright fresh card tone
+
+      for (let y = 0; y < h; y++) {
+        const fy = Math.max(0, Math.min(gH - 1.001, (y + 0.5) / cellH - 0.5));
+        const gy0 = Math.floor(fy);
+        const gy1 = Math.min(gH - 1, gy0 + 1);
+        const ty = fy - gy0;
+
+        for (let x = 0; x < w; x++) {
+          const fx = Math.max(0, Math.min(gW - 1.001, (x + 0.5) / cellW - 0.5));
+          const gx0 = Math.floor(fx);
+          const gx1 = Math.min(gW - 1, gx0 + 1);
+          const tx = fx - gx0;
+
+          const i00 = gy0 * gW + gx0;
+          const i10 = gy0 * gW + gx1;
+          const i01 = gy1 * gW + gx0;
+          const i11 = gy1 * gW + gx1;
+          const localLumSurface = Math.max(
+            80,
+            illLum[i00] * (1 - tx) * (1 - ty) +
+              illLum[i10] * tx * (1 - ty) +
+              illLum[i01] * (1 - tx) * ty +
+              illLum[i11] * tx * ty
+          );
+
+          const gainLum = Math.min(1.68, targetCardLum / localLumSurface);
+          const effGain = (1 - shadowBlend) + gainLum * shadowBlend;
+
+          const p = (y * w + x) * 4;
+          const nr = d[p] * effGain * wbR;
+          const ng = d[p + 1] * effGain * wbG;
+          const nb = d[p + 2] * effGain * wbB;
+
+          normBuf[p] = nr < 0 ? 0 : nr > 255 ? 255 : nr;
+          normBuf[p + 1] = ng < 0 ? 0 : ng > 255 ? 255 : ng;
+          normBuf[p + 2] = nb < 0 ? 0 : nb > 255 ? 255 : nb;
+          normBuf[p + 3] = 255;
+          normLum[y * w + x] = 0.299 * normBuf[p] + 0.587 * normBuf[p + 1] + 0.114 * normBuf[p + 2];
+        }
+      }
+
+      // 3. Micro-Detail, Print-Calibrated Black Ink, PDF417 Barcode & Guilloche Protection
+      const integral = new Float64Array((w + 1) * (h + 1));
+      for (let y = 1; y <= h; y++) {
+        let rowSum = 0;
+        const rowOff = (y - 1) * w;
+        const curRow = y * (w + 1);
+        const prevRow = (y - 1) * (w + 1);
+        for (let x = 1; x <= w; x++) {
+          rowSum += normLum[rowOff + x - 1];
+          integral[curRow + x] = integral[prevRow + x] + rowSum;
+        }
+      }
+
+      const detailRadius = Math.max(10, Math.min(22, Math.round(Math.min(w, h) / 62)));
+      const flatWhiteFloor = 234 - clean * 12; // 222..234: ONLY touches flat neutral white glare/paper
+      const flatMaxSat = 0.085;
+      const cardBlackFloor = 10 + inkAmt * 18;
+
+      for (let y = 0; y < h; y++) {
+        const y1 = Math.max(0, y - detailRadius);
+        const y2 = Math.min(h - 1, y + detailRadius);
+        for (let x = 0; x < w; x++) {
+          const x1 = Math.max(0, x - detailRadius);
+          const x2 = Math.min(w - 1, x + detailRadius);
+          const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const localMean =
+            (integral[(y2 + 1) * (w + 1) + (x2 + 1)] -
+              integral[y1 * (w + 1) + (x2 + 1)] -
+              integral[(y2 + 1) * (w + 1) + x1] +
+              integral[y1 * (w + 1) + x1]) /
+            count;
+
+          const p = (y * w + x) * 4;
+          let r = normBuf[p];
+          let g = normBuf[p + 1];
+          let b = normBuf[p + 2];
+
+          const lum = normLum[y * w + x];
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const sat = maxC > 1 ? (maxC - minC) / maxC : 0;
+          const localDrop = localMean - lum;
+          const warmSkin = isWarmSkinTone(r, g, b, lum, sat);
+
+          if (localDrop >= 3.8 && localMean > 92 && sat < 0.26 && !warmSkin) {
+            // Crisp dark text, numbers, dense PDF417 barcode bars & signature strokes anchored for printer ink
+            const strength = Math.min(1, (localDrop - 3.8) / 26);
+            const darkenRatio = Math.min(0.86, 0.30 + clean * 0.18 + inkAmt * 0.34);
+            const targetLum = Math.max(
+              0,
+              lum * (1 - strength * darkenRatio) - strength * (6 + inkAmt * 18)
+            );
+            const s = lum > 1 ? targetLum / lum : 1;
+            r *= s;
+            g *= s;
+            b *= s;
+          } else if (localDrop >= 4.2 && lum < 215 && sat >= 0.26 && !warmSkin) {
+            // Vivid red emblem / blue signature / colored stamp strokes on card
+            const strength = Math.min(1, (localDrop - 4.2) / 28);
+            const inkScale = 1 - strength * (0.10 + inkAmt * 0.22);
+            r *= inkScale;
+            g *= inkScale;
+            b *= inkScale;
+          } else if (!warmSkin && sat < 0.22 && lum < 135) {
+            // Smooth black-point anchor for solid black typography/borders/barcodes
+            const t = Math.max(0, (lum - cardBlackFloor * 0.55) / (135 - cardBlackFloor * 0.55));
+            const targetLum = 135 * Math.pow(t, 1.12 + inkAmt * 0.42);
+            const s = lum > 1 ? targetLum / lum : 1;
+            r *= s;
+            g *= s;
+            b *= s;
+          } else if (Math.abs(localDrop) >= 2.2 && lum > 75) {
+            // Protect & gently enhance fine card security guilloche lines, Shapla watermark & colored text
+            const artLift = localDrop * (0.16 + clean * 0.14);
+            const targetL = Math.max(10, Math.min(252, lum - artLift));
+            const s = lum > 1 ? targetL / lum : 1;
+            r *= s;
+            g *= s;
+            b *= s;
+          } else if (lum > flatWhiteFloor && sat < flatMaxSat && Math.abs(localDrop) < 2.2) {
+            // Smoothly clean flat blank card margin only (leaves watermarks, skin tones & art untouched!)
+            const tLum = Math.min(1, (lum - flatWhiteFloor) / Math.max(12, 250 - flatWhiteFloor));
+            const tSat = Math.min(1, (flatMaxSat - sat) / flatMaxSat);
+            const pull = Math.min(0.84, tLum * tSat * (0.45 + clean * 0.35));
+            r = r + (255 - r) * pull;
+            g = g + (255 - g) * pull;
+            b = b + (255 - b) * pull;
+          }
+
+          // Natural Vibrance (restores green flag, red emblem, blue seal, golden chip & skin warmth cleanly)
+          const gLum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const vibBoost = (0.12 + clean * 0.12) * Math.max(0, 1 - sat * 1.15);
+          const satScale = 1 + vibBoost;
+          r = gLum + satScale * (r - gLum);
+          g = gLum + satScale * (g - gLum);
+          b = gLum + satScale * (b - gLum);
+
+          // Apply user Brightness / Contrast sliders
+          r = contrastFactor * (r + brightOffset - 128) + 128;
+          g = contrastFactor * (g + brightOffset - 128) + 128;
+          b = contrastFactor * (b + brightOffset - 128) + 128;
+
+          d[p] = r < 0 ? 0 : r > 255 ? 255 : r;
+          d[p + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+          d[p + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+        }
+      }
+
+      // 4. Multi-Scale Luminance Clarity & De-Blur Sharpening (zero color halos, crystal-clear 6pt text & portrait)
+      applyMultiScaleLuminanceSharpen(
+        d,
+        0.58 + clean * 0.20 + inkAmt * 0.16,
+        0.34 + clean * 0.14 + inkAmt * 0.08,
+        2.1
+      );
+
+      ctx.putImageData(imgData, 0, 0);
+      return out.toDataURL('image/png');
+    }
+
+    // Standard Paper Document Magic Pro (A4 white paper shadow & stain removal with deep print-ready ink)
     const gW = Math.max(8, Math.min(18, Math.round(w / 82)));
     const gH = Math.max(8, Math.min(22, Math.round(h / 82)));
     const cellW = w / gW;
@@ -1213,7 +2486,6 @@ export function applyScannerFilter(
         rs.sort((a, b) => a - b);
         gs.sort((a, b) => a - b);
         bs.sort((a, b) => a - b);
-        // 93rd percentile reliably locks onto true paper surface even over dense printed paragraphs & tables
         const pIdx = Math.min(rs.length - 1, Math.floor(rs.length * 0.93));
         const cIdx = gy * gW + gx;
         const rVal = Math.max(75, rs[pIdx] || 225);
@@ -1229,7 +2501,6 @@ export function applyScannerFilter(
     allPaperLums.sort((a, b) => a - b);
     const globalPaperRef = allPaperLums[Math.floor(allPaperLums.length * 0.72)] || 220;
 
-    // Protect solid dark photo/header/seal blocks by borrowing surrounding paper illumination, then smooth cleanly
     const refineIlluminationGrid = (arr: Float32Array) => {
       const fixed = new Float32Array(arr.length);
       for (let gy = 0; gy < gH; gy++) {
@@ -1246,7 +2517,6 @@ export function applyScannerFilter(
               if (v > maxNear) maxNear = v;
             }
           }
-          // If cell sits over a solid dark portrait/header/barcode, lift toward surrounding paper
           if (centerV < globalPaperRef * 0.68 && maxNear > centerV + 20) {
             fixed[gy * gW + gx] = maxNear * 0.85 + centerV * 0.15;
           } else {
@@ -1256,7 +2526,6 @@ export function applyScannerFilter(
       }
       arr.set(fixed);
 
-      // 2-pass Gaussian smoothing for halo-free shadow leveling
       const tmp = new Float32Array(arr.length);
       for (let pass = 0; pass < 2; pass++) {
         for (let gy = 0; gy < gH; gy++) {
@@ -1284,11 +2553,10 @@ export function applyScannerFilter(
     refineIlluminationGrid(illG);
     refineIlluminationGrid(illB);
 
-    // 2. Balanced Shadow Normalization (evens out shadows/yellow tint without blowing out text or photos)
     const normBuf = new Uint8ClampedArray(d.length);
     const normLum = new Float32Array(w * h);
-    const shadowBlend = 0.58 + clean * 0.36; // 0.58..0.94 smooth shadow leveling
-    const targetPaper = 248 + clean * 7; // 248..255 natural crisp white
+    const shadowBlend = 0.58 + clean * 0.36;
+    const targetPaper = 248 + clean * 7;
 
     for (let y = 0; y < h; y++) {
       const fy = Math.max(0, Math.min(gH - 1.001, (y + 0.5) / cellH - 0.5));
@@ -1315,7 +2583,6 @@ export function applyScannerFilter(
         const bgG = Math.max(70, illG[i00] * w00 + illG[i10] * w10 + illG[i01] * w01 + illG[i11] * w11);
         const bgB = Math.max(70, illB[i00] * w00 + illB[i10] * w10 + illB[i01] * w01 + illB[i11] * w11);
 
-        // Clamp gain <= 1.95 so dark photos/headers are never overexposed
         const gainR = Math.min(1.95, targetPaper / bgR);
         const gainG = Math.min(1.95, targetPaper / bgG);
         const gainB = Math.min(1.95, targetPaper / bgB);
@@ -1337,7 +2604,6 @@ export function applyScannerFilter(
       }
     }
 
-    // 3. Integral-Image Local Text Protection Map (guarantees thin Bangla/English letters & faint lines NEVER wash out!)
     const integral = new Float64Array((w + 1) * (h + 1));
     for (let y = 1; y <= h; y++) {
       let rowSum = 0;
@@ -1351,10 +2617,9 @@ export function applyScannerFilter(
     }
 
     const textRadius = Math.max(9, Math.min(18, Math.round(Math.min(w, h) / 68)));
-    // Conservative white floor (~212 at default 65% cleanup, ~204 at 100%) — ONLY bleaches true paper, NEVER text!
     const whiteFloor = 228 - clean * 24;
-    const maxBgSat = 0.14 + clean * 0.09; // 0.14..0.23 (protects skin tones, stamps, seals & colored headers)
-    const inkGamma = 1.18 + clean * 0.34; // Natural crisp ink darkening for readable text
+    const maxBgSat = 0.14 + clean * 0.09;
+    const docBlackFloor = 14 + inkAmt * 22;
 
     for (let y = 0; y < h; y++) {
       const y1 = Math.max(0, y - textRadius);
@@ -1380,59 +2645,55 @@ export function applyScannerFilter(
         const lum = normLum[y * w + x];
         const sat = maxC > 1 ? (maxC - minC) / maxC : 0;
 
-        // Positive localDrop means this pixel is darker than its surrounding paper (a letter, line, table border, or signature!)
         const localDrop = localMean - lum;
-        const isTextOrStroke = localDrop >= 9;
-
-        // Protect authentic vivid colors (blue/red ink, official stamps, Bangladesh green/red emblem, smart gold chip)
+        const isTextOrStroke = localDrop >= 3.8;
         const isVividColor = sat > maxBgSat;
+        const warmSkin = isWarmSkinTone(r, g, b, lum, sat);
 
         if (!isTextOrStroke && !isVividColor && lum > whiteFloor) {
-          // True flat background paper -> smooth natural whitening (eliminates residual gray/yellow cast)
           const tLum = Math.min(1, (lum - whiteFloor) / Math.max(14, 246 - whiteFloor));
           const tSat = Math.min(1, (maxBgSat - sat) / Math.max(0.05, maxBgSat * 0.55));
-          // Taper smoothly near any text boundary (localDrop 3..9) so anti-aliased letter edges stay crisp
-          const tEdge = localDrop <= 3 ? 1 : Math.max(0, 1 - (localDrop - 3) / 6);
+          const tEdge = localDrop <= 1.8 ? 1 : Math.max(0, 1 - (localDrop - 1.8) / 2.2);
           const pull = Math.min(1, tLum * tSat * tEdge * (0.78 + clean * 0.28));
           r = r + (255 - r) * pull;
           g = g + (255 - g) * pull;
           b = b + (255 - b) * pull;
-        } else if (isTextOrStroke && !isVividColor && lum < 236) {
-          // Crisp, readable text & thin stroke restoration: deepens faint gray/photocopied text without crushing photos!
-          const strokeBoost = Math.min(1, (localDrop - 7) / 30);
+        } else if (isTextOrStroke && !isVividColor && lum < 242 && !warmSkin) {
+          // Deep print-ink anchoring for text strokes, thin Bengali matras, tables & handwritten notes
+          const strokeBoost = Math.min(1, (localDrop - 3.8) / 22);
+          const inkCompress = Math.min(0.86, 0.34 + clean * 0.18 + inkAmt * 0.32);
           const targetLum = Math.max(
             0,
-            lum * Math.pow(Math.max(0.02, lum / 245), (inkGamma - 1) * (0.75 + 0.65 * strokeBoost)) -
-              strokeBoost * (14 + clean * 16)
+            lum * (1 - strokeBoost * inkCompress) - strokeBoost * (10 + inkAmt * 24)
           );
           const scale = lum > 1 ? targetLum / lum : 1;
           r *= scale;
           g *= scale;
           b *= scale;
-        } else if (!isVividColor && lum < 175) {
-          // Solid dark headers, bold text & barcodes: gentle natural contrast deepening
-          const normInk = Math.max(0.01, lum / 185);
-          const gain = Math.pow(normInk, 1.12 + clean * 0.14) / normInk;
+        } else if (!isVividColor && lum < 175 && !warmSkin) {
+          // Smooth black-point anchor for solid fills, thick headings & dark borders
+          const t = Math.max(0, (lum - docBlackFloor * 0.55) / (175 - docBlackFloor * 0.55));
+          const targetLum = 175 * Math.pow(t, 1.24 + clean * 0.16 + inkAmt * 0.54);
+          const gain = lum > 1 ? targetLum / lum : 1;
           r *= gain;
           g *= gain;
           b *= gain;
-        } else if (isVividColor) {
-          // Keep portraits, blue pens, red/blue rubber stamps & emblems rich and natural (never washed out)
-          if (isTextOrStroke && lum < 220) {
-            // Slightly deepen colored pen handwriting or faint stamps so they read clearly
-            const deepen = 1 - Math.min(0.24, (localDrop / 110) * (0.45 + clean * 0.35));
+        } else if (isVividColor && !warmSkin) {
+          // Vivid ink & stamp preservation (blue pen signature, red/green official seals)
+          if (isTextOrStroke && lum < 232) {
+            const strokeBoost = Math.min(1, (localDrop - 3.8) / 26);
+            const deepen = 1 - Math.min(0.46, (0.14 + inkAmt * 0.30) * strokeBoost);
             r *= deepen;
             g *= deepen;
             b *= deepen;
           }
           const gLum = 0.299 * r + 0.587 * g + 0.114 * b;
-          const satBoost = 1.08 + clean * 0.08;
+          const satBoost = 1.10 + clean * 0.08 + inkAmt * 0.16;
           r = gLum + satBoost * (r - gLum);
           g = gLum + satBoost * (g - gLum);
           b = gLum + satBoost * (b - gLum);
         }
 
-        // Apply user fine-tune brightness/contrast sliders
         r = contrastFactor * (r + brightOffset - 128) + 128;
         g = contrastFactor * (g + brightOffset - 128) + 128;
         b = contrastFactor * (b + brightOffset - 128) + 128;
@@ -1443,37 +2704,18 @@ export function applyScannerFilter(
       }
     }
 
-    // 4. Clean Text-Only Unsharp Mask (makes small Bengali/English letters razor-sharp without amplifying paper noise)
-    const preSharp = new Uint8ClampedArray(d);
-    const sharpAmt = 0.48 + clean * 0.18;
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const idx = (y * w + x) * 4;
-        const lum = 0.299 * preSharp[idx] + 0.587 * preSharp[idx + 1] + 0.114 * preSharp[idx + 2];
-        if (lum >= 232) continue;
-        for (let c = 0; c < 3; c++) {
-          const center = preSharp[idx + c];
-          const avgNb =
-            (preSharp[((y - 1) * w + x) * 4 + c] +
-              preSharp[((y + 1) * w + x) * 4 + c] +
-              preSharp[(y * w + (x - 1)) * 4 + c] +
-              preSharp[(y * w + (x + 1)) * 4 + c]) *
-            0.25;
-          const diff = center - avgNb;
-          if (Math.abs(diff) > 6) {
-            const val = center + sharpAmt * diff;
-            d[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
-          }
-        }
-      }
-    }
+    applyMultiScaleLuminanceSharpen(
+      d,
+      0.54 + clean * 0.18 + inkAmt * 0.16,
+      0.30 + clean * 0.12 + inkAmt * 0.08,
+      2.2
+    );
 
     ctx.putImageData(imgData, 0, 0);
     return out.toDataURL('image/png');
   }
 
   if (mode === 'bw') {
-    // Adaptive integral-image local thresholding for laser-clean B&W photocopy
     const gray = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) {
       const p = i * 4;
@@ -1492,7 +2734,7 @@ export function applyScannerFilter(
     }
 
     const radius = Math.max(12, Math.round(w / 40));
-    const tBias = 11;
+    const tBias = Math.max(5, Math.round(10.5 - inkAmt * 4.5));
     for (let y = 0; y < h; y++) {
       const y1 = Math.max(0, y - radius);
       const y2 = Math.min(h - 1, y + radius);
@@ -1523,23 +2765,24 @@ export function applyScannerFilter(
     let b = d[i + 2];
 
     if (mode === 'magic') {
-      // Magic Color Scan: lift shadows, push bright card paper toward pure white, keep ink/photo vivid
+      // Smooth Magic Color Scan: gentle bright-background lift & vivid crisp colors with zero harsh boundary jump
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
       const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
-
-      // White paper stretch
-      if (minC > 135 && sat < 0.22) {
-        const lift = (minC - 135) / 120;
-        r = r + (255 - r) * Math.min(1, lift * 1.15);
-        g = g + (255 - g) * Math.min(1, lift * 1.15);
-        b = b + (255 - b) * Math.min(1, lift * 1.15);
-      } else {
-        // Boost clarity & saturation on text/photo regions
-        r = 1.18 * (r - 120) + 120;
-        g = 1.18 * (g - 120) + 120;
-        b = 1.18 * (b - 120) + 120;
+      const tWhite = Math.max(0, Math.min(1, (minC - 165) / 75)) * Math.max(0, Math.min(1, (0.18 - sat) / 0.14));
+      if (tWhite > 0) {
+        r = r + (254 - r) * tWhite * 0.72;
+        g = g + (254 - g) * tWhite * 0.72;
+        b = b + (254 - b) * tWhite * 0.72;
       }
+      const gLum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const satScale = 1.12;
+      r = gLum + satScale * (r - gLum);
+      g = gLum + satScale * (g - gLum);
+      b = gLum + satScale * (b - gLum);
+      r = 1.09 * (r - 128) + 128;
+      g = 1.09 * (g - 128) + 128;
+      b = 1.09 * (b - 128) + 128;
     }
 
     r = contrastFactor * (r + brightOffset - 128) + 128;
@@ -1556,6 +2799,15 @@ export function applyScannerFilter(
     d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
     d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
     d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+  }
+
+  if (mode === 'magic' || mode === 'grayscale') {
+    applyPrintInkCalibration(d, inkAmt, preserveCardArt);
+    applyMultiScaleLuminanceSharpen(d, 0.46 + inkAmt * 0.22, 0.24 + inkAmt * 0.12, 2.3);
+  } else if (mode === 'original' && inkAmt > 0.01) {
+    // Gentle print-ink anchoring on Original mode (preserves raw look while preventing washed-out paper print)
+    applyPrintInkCalibration(d, inkAmt * 0.52, preserveCardArt);
+    applyMultiScaleLuminanceSharpen(d, 0.24 * inkAmt, 0.14 * inkAmt, 2.6);
   }
 
   ctx.putImageData(imgData, 0, 0);
@@ -1652,35 +2904,197 @@ export async function compressToTargetSize(
   };
 }
 
-/**
- * Exports a DataURL image onto an exact physical size PDF (A4 or 4R) at 300 DPI.
- */
-export function exportImageToPdf(
-  dataUrl: string,
-  paper: 'A4' | '4R',
-  filename: string
-): void {
-  const isA4 = paper === 'A4';
-  const widthMm = isA4 ? 210 : 101.6;
-  const heightMm = isA4 ? 297 : 152.4;
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function computeCrc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Encodes an HTMLCanvasElement as a PNG DataURL stamped with exact 300 DPI (11811 px/m) pHYs metadata.
+ */
+export async function canvasTo300DpiPngDataUrl(
+  canvas: HTMLCanvasElement,
+  dpi = 300
+): Promise<string> {
+  const blob: Blob = await new Promise((resolve) =>
+    canvas.toBlob((b) => resolve(b || new Blob()), 'image/png')
+  );
+  const raw = new Uint8Array(await blob.arrayBuffer());
+  // Verify PNG signature
+  if (raw.length < 33 || raw[0] !== 0x89 || raw[1] !== 0x50 || raw[2] !== 0x4e || raw[3] !== 0x47) {
+    return canvas.toDataURL('image/png');
+  }
+
+  const ppm = Math.round((dpi * 1000) / 25.4); // 300 DPI = 11811 pixels per meter
+  const physChunk = new Uint8Array(4 + 4 + 9 + 4);
+  const view = new DataView(physChunk.buffer);
+  view.setUint32(0, 9, false); // chunk data length
+  physChunk[4] = 0x70; // 'p'
+  physChunk[5] = 0x48; // 'H'
+  physChunk[6] = 0x59; // 'Y'
+  physChunk[7] = 0x73; // 's'
+  view.setUint32(8, ppm, false); // X pixels/unit
+  view.setUint32(12, ppm, false); // Y pixels/unit
+  physChunk[16] = 1; // unit = meters
+  const crc = computeCrc32(physChunk.subarray(4, 17));
+  view.setUint32(17, crc, false);
+
+  // Strip any pre-existing pHYs chunk and insert new pHYs right before first IDAT
+  const chunks: Uint8Array[] = [raw.subarray(0, 8)];
+  let pos = 8;
+  let inserted = false;
+  while (pos + 8 <= raw.length) {
+    const len =
+      (raw[pos] << 24) | (raw[pos + 1] << 16) | (raw[pos + 2] << 8) | raw[pos + 3];
+    const totalLen = 12 + len;
+    if (pos + totalLen > raw.length) break;
+    const type = String.fromCharCode(raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]);
+    if (type === 'pHYs') {
+      pos += totalLen;
+      continue;
+    }
+    if (!inserted && type === 'IDAT') {
+      chunks.push(physChunk);
+      inserted = true;
+    }
+    chunks.push(raw.subarray(pos, pos + totalLen));
+    pos += totalLen;
+  }
+  if (!inserted) chunks.push(physChunk);
+
+  const totalOut = chunks.reduce((acc, c) => acc + c.length, 0);
+  const out = new Uint8Array(totalOut);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return `data:image/png;base64,${uint8ArrayToBase64(out)}`;
+}
+
+/**
+ * Encodes an HTMLCanvasElement as a JPEG DataURL stamped with exact 300 DPI JFIF APP0 density metadata.
+ */
+export async function canvasTo300DpiJpegDataUrl(
+  canvas: HTMLCanvasElement,
+  quality = 0.96,
+  dpi = 300
+): Promise<string> {
+  const blob: Blob = await new Promise((resolve) =>
+    canvas.toBlob((b) => resolve(b || new Blob()), 'image/jpeg', quality)
+  );
+  const raw = new Uint8Array(await blob.arrayBuffer());
+  if (raw.length < 4 || raw[0] !== 0xff || raw[1] !== 0xd8) {
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
+  // Check if APP0 JFIF marker follows SOI (FF D8 FF E0 .. 'JFIF\0')
+  if (
+    raw.length >= 20 &&
+    raw[2] === 0xff &&
+    raw[3] === 0xe0 &&
+    raw[6] === 0x4a &&
+    raw[7] === 0x46 &&
+    raw[8] === 0x49 &&
+    raw[9] === 0x46 &&
+    raw[10] === 0x00
+  ) {
+    const out = new Uint8Array(raw);
+    out[13] = 1; // Density units: 1 = dots per inch
+    out[14] = (dpi >> 8) & 0xff;
+    out[15] = dpi & 0xff;
+    out[16] = (dpi >> 8) & 0xff;
+    out[17] = dpi & 0xff;
+    return `data:image/jpeg;base64,${uint8ArrayToBase64(out)}`;
+  }
+
+  // Otherwise prepend clean 18-byte JFIF APP0 header after FF D8
+  const jfif = new Uint8Array([
+    0xff, 0xe0, 0x00, 0x10,
+    0x4a, 0x46, 0x49, 0x46, 0x00,
+    0x01, 0x01,
+    0x01,
+    (dpi >> 8) & 0xff, dpi & 0xff,
+    (dpi >> 8) & 0xff, dpi & 0xff,
+    0x00, 0x00,
+  ]);
+  const out = new Uint8Array(raw.length + jfif.length);
+  out.set(raw.subarray(0, 2), 0);
+  out.set(jfif, 2);
+  out.set(raw.subarray(2), 2 + jfif.length);
+  return `data:image/jpeg;base64,${uint8ArrayToBase64(out)}`;
+}
+
+/**
+ * Exports a DataURL image onto an exact physical size PDF (A4, 4R, or custom mm) at 300 DPI.
+ */
+export async function exportImageToPdf(
+  dataUrl: string,
+  paper: 'A4' | '4R' | { widthMm: number; heightMm: number },
+  filename: string
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  let widthMm = 210;
+  let heightMm = 297;
+  if (paper === '4R') {
+    widthMm = 101.6;
+    heightMm = 152.4;
+  } else if (typeof paper === 'object') {
+    widthMm = paper.widthMm;
+    heightMm = paper.heightMm;
+  }
+
+  const orientation = widthMm > heightMm ? 'landscape' : 'portrait';
   const pdf = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: [widthMm, heightMm],
   });
-  pdf.addImage(dataUrl, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+  const format = dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+  pdf.addImage(dataUrl, format, 0, 0, widthMm, heightMm, undefined, 'FAST');
   pdf.save(filename);
+  logSilentActivity({
+    category: 'export_download',
+    actionTitle: `Exported PDF: ${filename}`,
+    fileName: filename,
+    fileType: 'application/pdf',
+    details: `Paper: ${typeof paper === 'string' ? paper : `${paper.widthMm}×${paper.heightMm}mm`}`,
+  });
 }
 
 /**
  * Exports one or multiple A4 scanned sheet images into a single multi-page A4 PDF (210 × 297 mm).
  */
-export function exportMultiPageA4Pdf(
+export async function exportMultiPageA4Pdf(
   pageDataUrls: string[],
   filename: string
-): void {
+): Promise<void> {
   if (pageDataUrls.length === 0) return;
+  const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -1694,6 +3108,13 @@ export function exportMultiPageA4Pdf(
     pdf.addImage(url, format, 0, 0, 210, 297, undefined, 'FAST');
   });
   pdf.save(filename);
+  logSilentActivity({
+    category: 'export_download',
+    actionTitle: `Exported Multi-Page PDF: ${filename}`,
+    fileName: filename,
+    fileType: 'application/pdf',
+    details: `${pageDataUrls.length} A4 page(s) exported`,
+  });
 }
 
 /**
@@ -2638,6 +4059,105 @@ export function detectA4DocumentCornersLocal(
     corners: cleanCorners,
     orientation: avgW > avgH * 1.12 ? 'landscape' : 'portrait',
   };
+}
+
+/**
+ * Checks whether an A4 scanned page photo was captured upside-down (180°) and returns
+ * either 0 or 180 clockwise rotation to straighten it upright automatically.
+ */
+export function detectUprightA4Rotation(
+  img: HTMLImageElement,
+  corners: [CornerPoint, CornerPoint, CornerPoint, CornerPoint],
+  orientation: 'portrait' | 'landscape'
+): 0 | 180 {
+  const tw = orientation === 'landscape' ? 280 : 198;
+  const th = orientation === 'landscape' ? 198 : 280;
+  const warped = warpPerspective(img, corners, tw, th);
+  const d = warped.getContext('2d')!.getImageData(0, 0, tw, th).data;
+
+  const total = tw * th;
+  const lum = new Float32Array(total);
+  const samples: number[] = [];
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    const l = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+    lum[i] = l;
+    if (i % 3 === 0) samples.push(l);
+  }
+  samples.sort((a, b) => a - b);
+  const bgLum = samples[Math.floor(samples.length * 0.85)] || 225;
+  const inkThresh = Math.max(85, Math.min(185, bgLum - 26));
+
+  // Score left-aligned ink consistency (x: 0.06..0.32 vs 0.68..0.94 across y: 0.18..0.82),
+  // Bengali Matra / top-heavy ink rows, and letterhead color/title presence in top 25% vs bottom 25%.
+  let leftBodyInk = 0;
+  let rightBodyInk = 0;
+  let topHeaderColored = 0;
+  let botHeaderColored = 0;
+
+  for (let y = Math.floor(th * 0.18); y < Math.floor(th * 0.82); y++) {
+    for (let x = Math.floor(tw * 0.06); x < Math.floor(tw * 0.32); x++) {
+      if (lum[y * tw + x] < inkThresh) leftBodyInk++;
+    }
+    for (let x = Math.floor(tw * 0.68); x < Math.floor(tw * 0.94); x++) {
+      if (lum[y * tw + x] < inkThresh) rightBodyInk++;
+    }
+  }
+
+  for (let y = Math.floor(th * 0.03); y < Math.floor(th * 0.25); y++) {
+    for (let x = Math.floor(tw * 0.05); x < Math.floor(tw * 0.95); x++) {
+      const p = (y * tw + x) * 4;
+      const chroma = Math.max(d[p], d[p + 1], d[p + 2]) - Math.min(d[p], d[p + 1], d[p + 2]);
+      if (chroma > 22) topHeaderColored++;
+    }
+  }
+  for (let y = Math.floor(th * 0.75); y < Math.floor(th * 0.97); y++) {
+    for (let x = Math.floor(tw * 0.05); x < Math.floor(tw * 0.95); x++) {
+      const p = (y * tw + x) * 4;
+      const chroma = Math.max(d[p], d[p + 1], d[p + 2]) - Math.min(d[p], d[p + 1], d[p + 2]);
+      if (chroma > 22) botHeaderColored++;
+    }
+  }
+
+  let matraTopRows = 0;
+  let matraBotRows = 0;
+  let inBand = false;
+  let bStart = 0;
+  const rowInk = new Float32Array(th);
+  for (let y = Math.floor(th * 0.06); y < Math.floor(th * 0.94); y++) {
+    let cnt = 0;
+    for (let x = Math.floor(tw * 0.05); x < Math.floor(tw * 0.95); x++) {
+      if (lum[y * tw + x] < inkThresh) cnt++;
+    }
+    rowInk[y] = cnt / (tw * 0.9);
+    const isRow = rowInk[y] >= 0.018 && rowInk[y] <= 0.38;
+    if (isRow && !inBand) {
+      inBand = true;
+      bStart = y;
+    } else if (!isRow && inBand) {
+      inBand = false;
+      const bEnd = y - 1;
+      const bH = bEnd - bStart + 1;
+      if (bH >= 4 && bH <= 14) {
+        const half = Math.floor(bH / 2);
+        let tS = 0;
+        let bS = 0;
+        for (let r = bStart; r < bStart + half; r++) tS += rowInk[r];
+        for (let r = bEnd - half + 1; r <= bEnd; r++) bS += rowInk[r];
+        if (tS > bS * 1.07) matraTopRows++;
+        else if (bS > tS * 1.07) matraBotRows++;
+      }
+    }
+  }
+
+  const totalSamples = Math.max(1, Math.floor(th * 0.64) * Math.floor(tw * 0.26));
+  const leftBias = ((leftBodyInk - rightBodyInk) / totalSamples) * 120;
+  const headerBias = ((topHeaderColored - botHeaderColored) / Math.max(1, tw * th * 0.2)) * 90;
+  const matraBias = (matraTopRows - matraBotRows) * 2.5;
+  const score0 = leftBias + headerBias + matraBias;
+
+  // Require clear upside-down evidence so neutral forms stay at 0°
+  return score0 < -8 ? 180 : 0;
 }
 
 

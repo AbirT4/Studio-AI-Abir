@@ -89,7 +89,7 @@ const CHAT_PERSONAS = [
     id: 'studio',
     label: 'Digital Studio Assistant',
     instruction:
-      'You are AbirStudio AI Assistant for a Bangladeshi photo studio and computer shop. Help clearly with passport/visa photo sizing, CV writing, Teletalk govt job applications, and customer communication.',
+      'You are ABIR STUDIO AI Assistant for a Bangladeshi photo studio and computer shop. Help clearly with passport/visa photo sizing, CV writing, Teletalk govt job applications, and customer communication.',
   },
   {
     id: 'govt_job',
@@ -192,7 +192,7 @@ export const AiCreativeStudioModule: React.FC<AiCreativeStudioModuleProps> = ({
   const [liveConnecting, setLiveConnecting] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveTranscripts, setLiveTranscripts] = useState<
-    Array<{ id: string; speaker: 'You' | 'AbirStudio Voice'; text: string }>
+    Array<{ id: string; speaker: 'You' | 'ABIR STUDIO AI'; text: string }>
   >([]);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -536,7 +536,7 @@ export const AiCreativeStudioModule: React.FC<AiCreativeStudioModuleProps> = ({
               ...prev.slice(-24),
               {
                 id: `out_${Date.now()}_${Math.random()}`,
-                speaker: 'AbirStudio Voice',
+                speaker: 'ABIR STUDIO AI',
                 text: msg.outputTranscript,
               },
             ]);
@@ -1425,7 +1425,7 @@ export const AiCreativeStudioModule: React.FC<AiCreativeStudioModuleProps> = ({
                 <div className="flex h-full items-center justify-center text-center text-xs text-slate-500">
                   {liveConnected
                     ? 'Listening — speak naturally in English or Bengali...'
-                    : 'Click Start Live Voice Conversation to talk with AbirStudio AI hands-free.'}
+                    : 'Click Start Live Voice Conversation to talk with ABIR STUDIO AI hands-free.'}
                 </div>
               ) : (
                 liveTranscripts.map((t) => (

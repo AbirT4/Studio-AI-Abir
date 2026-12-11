@@ -7,6 +7,7 @@ interface FirebaseSettingsModalProps {
   onClose: () => void;
   config: FirebaseConfigData | null;
   cloudUser: CloudUserInfo | null;
+  isAdmin?: boolean;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
@@ -15,6 +16,7 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
   open,
   onClose,
   cloudUser,
+  isAdmin = false,
   onGoogleSignIn,
   onSignOut,
 }) => {
@@ -44,7 +46,7 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
     setBusy(true);
     try {
       await onSignOut();
-      setSuccessMsg('Signed out cleanly. Local studio workspace remains active.');
+      setSuccessMsg('Signed out cleanly. Your session has been closed.');
     } catch (err: any) {
       setError(err?.message || 'Sign out failed.');
     } finally {
@@ -53,13 +55,13 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 space-y-4">
+    <div className="studio-overlay-enter fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs">
+      <div className="studio-modal-enter w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Cloud className="h-4 w-4 text-[#0F4C81] dark:text-[#F4B400]" />
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Cloud Account &amp; Sync
+              Cloud Account &amp; Access
             </h3>
           </div>
           <button
@@ -72,7 +74,7 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          Sign in with Google to save customer profiles, POS cash memos, and AI Studio creations securely to your personal cloud account.
+          Your Google Sign-In stays saved automatically across visits. Sign out anytime to switch accounts.
         </p>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
@@ -94,6 +96,9 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{cloudUser.displayName || 'Studio Owner'}</span>
+                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-800 dark:bg-slate-700 dark:text-amber-300 shrink-0">
+                      {isAdmin ? 'ADMIN' : 'MEMBER'}
+                    </span>
                   </div>
                   <div className="truncate text-[11px] font-mono text-slate-500 dark:text-slate-400">
                     {cloudUser.email}
@@ -104,7 +109,7 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 cursor-pointer shrink-0"
+                className="studio-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 cursor-pointer shrink-0"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign Out
@@ -119,7 +124,7 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={handleSignIn}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-50 cursor-pointer shrink-0"
+                className="studio-btn inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] disabled:opacity-50 cursor-pointer shrink-0"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 {busy ? 'Signing in...' : 'Sign In with Google'}
@@ -143,7 +148,7 @@ export const FirebaseSettingsModal: React.FC<FirebaseSettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            className="studio-btn rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
           >
             Done
           </button>

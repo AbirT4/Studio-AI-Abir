@@ -18,10 +18,81 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerifiedAccount() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedAccount() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'rarobiulalom@gmail.com';
+    }
+
+    function isTargetOwnerRecord(data) {
+      return ('email' in data) &&
+        data.email is string &&
+        data.email.lower() == 'rarobiulalom@gmail.com';
+    }
+
+    function hasActorUserDoc() {
+      return isVerifiedAccount() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function actorUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isDelegatedStaff() {
+      return hasActorUserDoc() &&
+        actorUserData().approvalStatus == 'approved' &&
+        actorUserData().role in ['admin', 'moderator'];
+    }
+
+    function hasStaffPerm(permKey) {
+      return isBootstrapAdmin() || (
+        isDelegatedStaff() &&
+        ('adminPermissions' in actorUserData()) &&
+        actorUserData().adminPermissions is map &&
+        (permKey in actorUserData().adminPermissions) &&
+        actorUserData().adminPermissions[permKey] == true
+      );
+    }
+
+    function canListUsersCollection() {
+      return isBootstrapAdmin() || (
+        isDelegatedStaff() &&
+        ('adminPermissions' in actorUserData()) &&
+        actorUserData().adminPermissions is map &&
+        (
+          (('approveUsers' in actorUserData().adminPermissions) && actorUserData().adminPermissions.approveUsers == true) ||
+          (('rejectBlockUsers' in actorUserData().adminPermissions) && actorUserData().adminPermissions.rejectBlockUsers == true) ||
+          (('viewLivePresence' in actorUserData().adminPermissions) && actorUserData().adminPermissions.viewLivePresence == true) ||
+          (('viewActivityLogs' in actorUserData().adminPermissions) && actorUserData().adminPermissions.viewActivityLogs == true)
+        )
+      );
+    }
+
+    function targetUserDocData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function canStaffInspectTargetUid(uid) {
+      return isBootstrapAdmin() || (
+        isDelegatedStaff() && (
+          uid == request.auth.uid || (
+            exists(/databases/$(database)/documents/users/$(uid)) &&
+            !isTargetOwnerRecord(targetUserDocData(uid)) &&
+            targetUserDocData(uid).role == 'user' &&
+            ('managedByUid' in targetUserDocData(uid)) &&
+            targetUserDocData(uid).managedByUid == request.auth.uid
+          )
+        )
+      );
+    }
+
     function isVerifiedOwner(uid) {
-      return isSignedIn() &&
-        request.auth.uid == uid &&
-        request.auth.token.email_verified == true;
+      return isVerifiedAccount() && request.auth.uid == uid;
     }
 
     function isValidId(id) {
@@ -35,14 +106,232 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
+    function isValidAdminPermissions(perms) {
+      return perms is map &&
+        perms.keys().hasAll([
+          'approveUsers', 'rejectBlockUsers', 'viewLivePresence',
+          'viewActivityLogs', 'clearActivityLogs', 'manageFeatures',
+          'managePopup', 'manageBranding'
+        ]) &&
+        perms.keys().hasOnly([
+          'approveUsers', 'rejectBlockUsers', 'viewLivePresence',
+          'viewActivityLogs', 'clearActivityLogs', 'manageFeatures',
+          'managePopup', 'manageBranding'
+        ]) &&
+        perms.approveUsers is bool &&
+        perms.rejectBlockUsers is bool &&
+        perms.viewLivePresence is bool &&
+        perms.viewActivityLogs is bool &&
+        perms.clearActivityLogs is bool &&
+        perms.manageFeatures is bool &&
+        perms.managePopup is bool &&
+        perms.manageBranding is bool;
+    }
+
+    function isAdminPermissionsUnchanged() {
+      return (!('adminPermissions' in incoming()) && !('adminPermissions' in existing())) ||
+        (
+          ('adminPermissions' in incoming()) &&
+          ('adminPermissions' in existing()) &&
+          incoming().adminPermissions == existing().adminPermissions
+        );
+    }
+
+    function isManagedByUnchanged() {
+      return (!('managedByUid' in incoming()) && !('managedByUid' in existing())) ||
+        (
+          ('managedByUid' in incoming()) &&
+          ('managedByUid' in existing()) &&
+          incoming().managedByUid == existing().managedByUid
+        );
+    }
+
+    function isInviteIdUnchanged() {
+      return (!('inviteId' in incoming()) && !('inviteId' in existing())) ||
+        (
+          ('inviteId' in incoming()) &&
+          ('inviteId' in existing()) &&
+          incoming().inviteId == existing().inviteId
+        );
+    }
+
+    function isValidInviteClaim(data, emailLower) {
+      return ('inviteId' in data) &&
+        isValidId(data.inviteId) &&
+        ('managedByUid' in data) &&
+        data.managedByUid is string &&
+        data.managedByUid.size() >= 1 &&
+        exists(/databases/$(database)/documents/memberInvites/$(data.inviteId)) &&
+        get(/databases/$(database)/documents/memberInvites/$(data.inviteId)).data.status == 'active' &&
+        get(/databases/$(database)/documents/memberInvites/$(data.inviteId)).data.emailLower == emailLower &&
+        get(/databases/$(database)/documents/memberInvites/$(data.inviteId)).data.addedByUid == data.managedByUid;
+    }
+
     function isValidUserProfile(data, uid) {
-      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoURL',
+          'role', 'approvalStatus', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL',
+          'role', 'approvalStatus', 'note', 'adminPermissions',
+          'managedByUid', 'inviteId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isBoundedStr(data.uid, 1, 128) &&
+        isBoundedStr(data.email, 3, 200) &&
+        isBoundedStr(data.displayName, 0, 120) &&
+        isBoundedStr(data.photoURL, 0, 500) &&
+        data.role in ['admin', 'moderator', 'user'] &&
+        data.approvalStatus in ['approved', 'pending', 'rejected'] &&
+        isBoundedStr(data.note, 0, 300) &&
+        (!('adminPermissions' in data) || isValidAdminPermissions(data.adminPermissions)) &&
+        (!('managedByUid' in data) || isBoundedStr(data.managedByUid, 0, 128)) &&
+        (!('inviteId' in data) || isBoundedStr(data.inviteId, 0, 128)) &&
+        (!(data.role in ['admin', 'moderator']) || !('managedByUid' in data) || data.managedByUid == '') &&
+        (!isTargetOwnerRecord(data) || !('managedByUid' in data) || data.managedByUid == '') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemberInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'id', 'email', 'emailLower', 'displayName', 'note',
+          'addedByUid', 'addedByEmail', 'status', 'claimedUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'email', 'emailLower', 'displayName', 'note',
+          'addedByUid', 'addedByEmail', 'status', 'claimedUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == inviteId &&
+        isValidId(data.id) &&
+        isBoundedStr(data.email, 3, 200) &&
+        isBoundedStr(data.emailLower, 3, 200) &&
+        data.emailLower == data.email.lower() &&
+        data.emailLower != 'rarobiulalom@gmail.com' &&
+        isBoundedStr(data.displayName, 0, 120) &&
+        isBoundedStr(data.note, 0, 300) &&
+        isBoundedStr(data.addedByUid, 1, 128) &&
+        isBoundedStr(data.addedByEmail, 3, 200) &&
+        data.status in ['active', 'claimed', 'revoked'] &&
+        isBoundedStr(data.claimedUid, 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPresence(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'isOnline',
+          'lastSeenMs', 'currentSessionStartMs', 'sessions',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'isOnline',
+          'lastSeenMs', 'currentSessionStartMs', 'sessions',
+          'createdAt', 'updatedAt'
+        ]) &&
         data.uid == uid &&
         data.uid == request.auth.uid &&
         isBoundedStr(data.uid, 1, 128) &&
         isBoundedStr(data.email, 3, 200) &&
         isBoundedStr(data.displayName, 0, 120) &&
+        data.isOnline is bool &&
+        data.lastSeenMs is number &&
+        data.lastSeenMs >= 0 &&
+        data.currentSessionStartMs is number &&
+        data.currentSessionStartMs >= 0 &&
+        data.sessions is list &&
+        data.sessions.size() <= 120 &&
+        (data.sessions.size() == 0 || (
+          data.sessions[0] is map &&
+          data.sessions[0].keys().hasAll(['startMs', 'endMs']) &&
+          data.sessions[0].keys().hasOnly(['startMs', 'endMs']) &&
+          data.sessions[0].startMs is number &&
+          data.sessions[0].endMs is number
+        )) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserActivityLog(data, uid, logId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'userEmail', 'category', 'moduleId', 'moduleName',
+          'section', 'actionTitle', 'details', 'fileName', 'fileType',
+          'fileSizeBytes', 'clientTimeIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'userEmail', 'category', 'moduleId', 'moduleName',
+          'section', 'actionTitle', 'details', 'fileName', 'fileType',
+          'fileSizeBytes', 'clientTimeIso', 'createdAt'
+        ]) &&
+        data.id == logId &&
+        isValidId(data.id) &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        isBoundedStr(data.uid, 1, 128) &&
+        isBoundedStr(data.userEmail, 3, 200) &&
+        data.category in [
+          'tool_open', 'feature_click', 'file_upload',
+          'export_download', 'print', 'ai_action', 'cloud_save'
+        ] &&
+        isBoundedStr(data.moduleId, 1, 60) &&
+        isBoundedStr(data.moduleName, 1, 120) &&
+        isBoundedStr(data.section, 0, 140) &&
+        isBoundedStr(data.actionTitle, 1, 180) &&
+        isBoundedStr(data.details, 0, 600) &&
+        isBoundedStr(data.fileName, 0, 260) &&
+        isBoundedStr(data.fileType, 0, 100) &&
+        data.fileSizeBytes is number &&
+        data.fileSizeBytes >= 0 &&
+        isBoundedStr(data.clientTimeIso, 1, 48) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'id', 'disabledFeatureIds', 'disabledModuleIds',
+          'customFeatures', 'announcement', 'shopBranding',
+          'updatedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'disabledFeatureIds', 'disabledModuleIds',
+          'customFeatures', 'announcement', 'shopBranding',
+          'updatedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == 'main' &&
+        data.disabledFeatureIds is list &&
+        data.disabledFeatureIds.size() <= 100 &&
+        (data.disabledFeatureIds.size() == 0 || isBoundedStr(data.disabledFeatureIds[0], 1, 80)) &&
+        data.disabledModuleIds is list &&
+        data.disabledModuleIds.size() <= 30 &&
+        (data.disabledModuleIds.size() == 0 || isBoundedStr(data.disabledModuleIds[0], 1, 40)) &&
+        data.customFeatures is list &&
+        data.customFeatures.size() <= 80 &&
+        (data.customFeatures.size() == 0 || (
+          data.customFeatures[0] is map &&
+          data.customFeatures[0].keys().hasAll(['id', 'section', 'title', 'subtitle', 'accentHex', 'iconKey', 'actionType', 'enabled'])
+        )) &&
+        data.announcement is map &&
+        data.announcement.keys().hasAll(['enabled', 'alwaysShow', 'versionId', 'badge', 'title', 'message', 'ctaLabel', 'ctaUrl', 'updatedAtIso']) &&
+        data.announcement.keys().hasOnly(['enabled', 'alwaysShow', 'versionId', 'badge', 'title', 'message', 'ctaLabel', 'ctaUrl', 'updatedAtIso']) &&
+        data.announcement.enabled is bool &&
+        data.announcement.alwaysShow is bool &&
+        isBoundedStr(data.announcement.versionId, 0, 64) &&
+        isBoundedStr(data.announcement.badge, 0, 60) &&
+        isBoundedStr(data.announcement.title, 0, 160) &&
+        isBoundedStr(data.announcement.message, 0, 4000) &&
+        isBoundedStr(data.announcement.ctaLabel, 0, 60) &&
+        isBoundedStr(data.announcement.ctaUrl, 0, 500) &&
+        isBoundedStr(data.announcement.updatedAtIso, 0, 48) &&
+        data.shopBranding is map &&
+        data.shopBranding.keys().hasAll(['shopName', 'tagline', 'noticeText']) &&
+        data.shopBranding.keys().hasOnly(['shopName', 'tagline', 'noticeText']) &&
+        isBoundedStr(data.shopBranding.shopName, 0, 140) &&
+        isBoundedStr(data.shopBranding.tagline, 0, 220) &&
+        isBoundedStr(data.shopBranding.noticeText, 0, 500) &&
+        isBoundedStr(data.updatedByEmail, 3, 200) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -143,26 +432,357 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    // 1. Private User Profile (PII strictly owner-only)
+    function isValidLetterheadMemoryRecord(data, uid, letterheadId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'memoryType', 'memoryTitle', 'isPinned',
+          'templateStyle', 'paperSize', 'accentColor', 'organizationName',
+          'subtitle', 'tagline', 'address', 'phone', 'email', 'website',
+          'refPrefix', 'refNo', 'letterDate', 'recipient', 'subject', 'body',
+          'signatoryName', 'signatoryTitle', 'footerNote', 'watermarkText',
+          'showWatermark', 'showRuledLines', 'layers', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'memoryType', 'memoryTitle', 'isPinned',
+          'templateStyle', 'paperSize', 'accentColor', 'organizationName',
+          'subtitle', 'tagline', 'address', 'phone', 'email', 'website',
+          'refPrefix', 'refNo', 'letterDate', 'recipient', 'subject', 'body',
+          'signatoryName', 'signatoryTitle', 'footerNote', 'watermarkText',
+          'showWatermark', 'showRuledLines', 'layers', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == letterheadId &&
+        isValidId(data.id) &&
+        data.ownerUid == uid &&
+        data.ownerUid == request.auth.uid &&
+        isBoundedStr(data.ownerUid, 1, 128) &&
+        data.memoryType in ['header_preset', 'letter_draft', 'blank_pad'] &&
+        isBoundedStr(data.memoryTitle, 1, 140) &&
+        data.isPinned is bool &&
+        data.templateStyle in ['classic_ruled', 'modern_band', 'executive_minimal', 'govt_official', 'custom_canvas'] &&
+        data.paperSize in ['A4', 'A5'] &&
+        isBoundedStr(data.accentColor, 1, 24) &&
+        isBoundedStr(data.organizationName, 1, 160) &&
+        isBoundedStr(data.subtitle, 0, 160) &&
+        isBoundedStr(data.tagline, 0, 220) &&
+        isBoundedStr(data.address, 0, 300) &&
+        isBoundedStr(data.phone, 0, 60) &&
+        isBoundedStr(data.email, 0, 140) &&
+        isBoundedStr(data.website, 0, 140) &&
+        isBoundedStr(data.refPrefix, 0, 40) &&
+        isBoundedStr(data.refNo, 0, 80) &&
+        isBoundedStr(data.letterDate, 0, 40) &&
+        isBoundedStr(data.recipient, 0, 600) &&
+        isBoundedStr(data.subject, 0, 300) &&
+        isBoundedStr(data.body, 0, 15000) &&
+        isBoundedStr(data.signatoryName, 0, 120) &&
+        isBoundedStr(data.signatoryTitle, 0, 120) &&
+        isBoundedStr(data.footerNote, 0, 300) &&
+        isBoundedStr(data.watermarkText, 0, 80) &&
+        data.showWatermark is bool &&
+        data.showRuledLines is bool &&
+        data.layers is list &&
+        data.layers.size() <= 60 &&
+        (data.layers.size() == 0 || (
+          data.layers[0] is map &&
+          data.layers[0].keys().hasAll(['id', 'kind', 'xMm', 'yMm', 'wMm', 'hMm']) &&
+          data.layers[0].xMm is number &&
+          data.layers[0].yMm is number &&
+          data.layers[0].wMm is number &&
+          data.layers[0].hMm is number
+        )) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. User Profile, Staff Roles, Granular Permissions & Scoped Approval Queue
     match /users/{uid} {
-      allow get: if isSignedIn() && request.auth.uid == uid && isValidId(uid);
-      allow list: if false;
+      allow get: if isSignedIn() && isValidId(uid) && (
+        request.auth.uid == uid ||
+        isBootstrapAdmin() ||
+        (
+          canListUsersCollection() &&
+          resource != null &&
+          !isTargetOwnerRecord(existing()) &&
+          existing().role == 'user' &&
+          ('managedByUid' in existing()) &&
+          existing().managedByUid == request.auth.uid
+        )
+      );
+      allow list: if isBootstrapAdmin() || (
+        canListUsersCollection() &&
+        ('managedByUid' in resource.data) &&
+        resource.data.managedByUid == request.auth.uid
+      );
       allow create: if isVerifiedOwner(uid) &&
         isValidId(uid) &&
         isValidUserProfile(incoming(), uid) &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isVerifiedOwner(uid) &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isBootstrapAdmin() &&
+            incoming().role == 'admin' &&
+            incoming().approvalStatus == 'approved'
+          ) ||
+          (
+            !isBootstrapAdmin() &&
+            !('adminPermissions' in incoming()) &&
+            incoming().role == 'user' &&
+            incoming().approvalStatus == 'approved' &&
+            request.auth.token.email is string &&
+            isValidInviteClaim(incoming(), request.auth.token.email.lower())
+          ) ||
+          (
+            !isBootstrapAdmin() &&
+            !('adminPermissions' in incoming()) &&
+            incoming().role == 'user' &&
+            incoming().approvalStatus == 'pending' &&
+            (!('managedByUid' in incoming()) || incoming().managedByUid == '') &&
+            (!('inviteId' in incoming()) || incoming().inviteId == '')
+          )
+        );
+      allow update: if isSignedIn() &&
         isValidId(uid) &&
         isValidUserProfile(incoming(), uid) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
-      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+        (
+          // Tier 1 (Main Owner Only): full control over roles, permissions & approvals; Owner account stays admin/approved
+          (
+            isBootstrapAdmin() &&
+            (!isTargetOwnerRecord(existing()) || (incoming().role == 'admin' && incoming().approvalStatus == 'approved')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'displayName', 'photoURL', 'role', 'approvalStatus', 'note', 'adminPermissions', 'managedByUid', 'inviteId', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2 (Delegated Admin/Moderator): can approve/reject ONLY regular users they added (managedByUid == auth.uid); cannot touch Owner, Admins/Moderators, or others' users
+          (
+            !isBootstrapAdmin() &&
+            !isTargetOwnerRecord(existing()) &&
+            existing().role == 'user' &&
+            ('managedByUid' in existing()) &&
+            existing().managedByUid == request.auth.uid &&
+            incoming().role == existing().role &&
+            isManagedByUnchanged() &&
+            isInviteIdUnchanged() &&
+            isAdminPermissionsUnchanged() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'approvalStatus', 'note', 'updatedAt'
+            ]) &&
+            (
+              (incoming().approvalStatus == existing().approvalStatus && (hasStaffPerm('approveUsers') || hasStaffPerm('rejectBlockUsers'))) ||
+              (incoming().approvalStatus == 'rejected' && hasStaffPerm('rejectBlockUsers')) ||
+              (incoming().approvalStatus in ['approved', 'pending'] && hasStaffPerm('approveUsers'))
+            )
+          ) ||
+          // Tier 3 (Account Owner self profile sync on sign-in or claiming their own invite)
+          (
+            isVerifiedOwner(uid) &&
+            (
+              (
+                ('role' in existing()) &&
+                incoming().role == existing().role &&
+                incoming().approvalStatus == existing().approvalStatus &&
+                isManagedByUnchanged() &&
+                isInviteIdUnchanged() &&
+                isAdminPermissionsUnchanged() &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'email', 'displayName', 'photoURL', 'note', 'updatedAt'
+                ])
+              ) ||
+              (
+                !isBootstrapAdmin() &&
+                ('role' in existing()) &&
+                existing().role == 'user' &&
+                existing().approvalStatus == 'pending' &&
+                (!('managedByUid' in existing()) || existing().managedByUid == '') &&
+                incoming().role == 'user' &&
+                incoming().approvalStatus == 'approved' &&
+                isAdminPermissionsUnchanged() &&
+                request.auth.token.email is string &&
+                isValidInviteClaim(incoming(), request.auth.token.email.lower()) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'email', 'displayName', 'photoURL', 'approvalStatus', 'managedByUid', 'inviteId', 'note', 'updatedAt'
+                ])
+              ) ||
+              (
+                !('role' in existing()) &&
+                !isBootstrapAdmin() &&
+                !('adminPermissions' in incoming()) &&
+                incoming().role == 'user' &&
+                incoming().approvalStatus == 'pending' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'email', 'displayName', 'photoURL', 'role', 'approvalStatus', 'note', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(uid) &&
+        !isTargetOwnerRecord(existing()) &&
+        (
+          isBootstrapAdmin() ||
+          (
+            existing().role == 'user' &&
+            ('managedByUid' in existing()) &&
+            existing().managedByUid == request.auth.uid &&
+            hasStaffPerm('rejectBlockUsers')
+          ) ||
+          (isVerifiedOwner(uid) && !('role' in existing()))
+        );
+
+      // 1A. Staff-Audited Silent Activity & File Audit Logs (Owner sees all; Staff sees ONLY self + members they added)
+      match /activityLogs/{logId} {
+        allow get: if isValidId(logId) && hasStaffPerm('viewActivityLogs') && canStaffInspectTargetUid(uid);
+        allow list: if hasStaffPerm('viewActivityLogs') && canStaffInspectTargetUid(uid);
+        allow create: if isVerifiedOwner(uid) &&
+          isValidId(logId) &&
+          isValidUserActivityLog(incoming(), uid, logId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(logId) && hasStaffPerm('clearActivityLogs') && canStaffInspectTargetUid(uid);
+      }
     }
 
-    // 2. Studio Workspace + Subcollections
+    // 1C. Scoped Member Invites (Owner sees all; Staff creates/views ONLY their own invites; Invited user queries own emailLower)
+    match /memberInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isBootstrapAdmin() ||
+        (
+          canListUsersCollection() &&
+          (resource == null || existing().addedByUid == request.auth.uid)
+        ) ||
+        (
+          isVerifiedAccount() &&
+          request.auth.token.email is string &&
+          resource != null &&
+          existing().emailLower == request.auth.token.email.lower()
+        )
+      );
+      allow list: if isBootstrapAdmin() ||
+        (canListUsersCollection() && resource.data.addedByUid == request.auth.uid) ||
+        (isVerifiedAccount() && request.auth.token.email is string && resource.data.emailLower == request.auth.token.email.lower());
+      allow create: if isValidId(inviteId) &&
+        isValidMemberInvite(incoming(), inviteId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'active' &&
+        incoming().claimedUid == '' &&
+        incoming().addedByUid == request.auth.uid &&
+        (isBootstrapAdmin() || hasStaffPerm('approveUsers'));
+      allow update: if isValidId(inviteId) &&
+        isValidMemberInvite(incoming(), inviteId) &&
+        incoming().id == existing().id &&
+        incoming().emailLower == existing().emailLower &&
+        incoming().addedByUid == existing().addedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isBootstrapAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'displayName', 'note', 'status', 'claimedUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            isDelegatedStaff() &&
+            existing().addedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'note', 'status', 'updatedAt'
+            ]) &&
+            (
+              (incoming().status == existing().status && (hasStaffPerm('approveUsers') || hasStaffPerm('rejectBlockUsers'))) ||
+              (incoming().status == 'active' && hasStaffPerm('approveUsers')) ||
+              (incoming().status == 'revoked' && hasStaffPerm('rejectBlockUsers'))
+            )
+          ) ||
+          (
+            isVerifiedAccount() &&
+            request.auth.token.email is string &&
+            existing().emailLower == request.auth.token.email.lower() &&
+            existing().status == 'active' &&
+            incoming().status == 'claimed' &&
+            incoming().claimedUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'claimedUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(inviteId) && (
+        isBootstrapAdmin() ||
+        (
+          isDelegatedStaff() &&
+          existing().addedByUid == request.auth.uid &&
+          ((existing().status != 'claimed' && hasStaffPerm('approveUsers')) || hasStaffPerm('rejectBlockUsers'))
+        )
+      );
+    }
+
+    // 1B. Live User Presence & 24-Hour Active Sessions (Strict per-UID inspection isolation for delegated staff)
+    match /userPresence/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (
+        request.auth.uid == uid ||
+        (hasStaffPerm('viewLivePresence') && canStaffInspectTargetUid(uid))
+      );
+      allow list: if isBootstrapAdmin();
+      allow create: if isVerifiedOwner(uid) &&
+        isValidId(uid) &&
+        isValidUserPresence(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(uid) &&
+        isValidId(uid) &&
+        isValidUserPresence(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'isOnline', 'lastSeenMs',
+          'currentSessionStartMs', 'sessions', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && !isTargetOwnerRecord(existing()) && (isVerifiedOwner(uid) || isBootstrapAdmin());
+    }
+
+    // 2. Public Non-PII Live Site Config & Update Announcements (Granular Staff Permission Enforcement)
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if false;
+      allow create: if isValidId(configId) &&
+        configId == 'main' &&
+        isValidSiteConfig(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isBootstrapAdmin() ||
+          hasStaffPerm('manageFeatures') ||
+          hasStaffPerm('managePopup') ||
+          hasStaffPerm('manageBranding')
+        );
+      allow update: if isValidId(configId) &&
+        configId == 'main' &&
+        isValidSiteConfig(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'disabledFeatureIds', 'disabledModuleIds', 'customFeatures',
+          'announcement', 'shopBranding', 'updatedByEmail', 'updatedAt'
+        ]) &&
+        (
+          isBootstrapAdmin() ||
+          (
+            isDelegatedStaff() &&
+            (hasStaffPerm('manageFeatures') || hasStaffPerm('managePopup') || hasStaffPerm('manageBranding')) &&
+            ((incoming().disabledFeatureIds == existing().disabledFeatureIds && incoming().disabledModuleIds == existing().disabledModuleIds && incoming().customFeatures == existing().customFeatures) || hasStaffPerm('manageFeatures')) &&
+            (incoming().announcement == existing().announcement || hasStaffPerm('managePopup')) &&
+            (incoming().shopBranding == existing().shopBranding || hasStaffPerm('manageBranding'))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 3. Studio Workspace + Subcollections (Strictly Owner-Only)
     match /studios/{uid} {
       allow get: if isSignedIn() && request.auth.uid == uid && isValidId(uid);
       allow list: if false;
@@ -182,7 +802,7 @@ service cloud.firestore {
 
       match /customers/{customerId} {
         allow get: if isSignedIn() && request.auth.uid == uid && isValidId(customerId);
-        allow list: if isSignedIn() && request.auth.uid == uid && existing().ownerUid == request.auth.uid;
+        allow list: if isSignedIn() && request.auth.uid == uid;
         allow create: if isVerifiedOwner(uid) &&
           isValidId(customerId) &&
           isValidCustomerRecord(incoming(), uid, customerId) &&
@@ -204,7 +824,7 @@ service cloud.firestore {
 
       match /invoices/{invoiceId} {
         allow get: if isSignedIn() && request.auth.uid == uid && isValidId(invoiceId);
-        allow list: if isSignedIn() && request.auth.uid == uid && existing().ownerUid == request.auth.uid;
+        allow list: if isSignedIn() && request.auth.uid == uid;
         allow create: if isVerifiedOwner(uid) &&
           isValidId(invoiceId) &&
           isValidInvoiceRecord(incoming(), uid, invoiceId) &&
@@ -227,7 +847,7 @@ service cloud.firestore {
 
       match /aiCreations/{creationId} {
         allow get: if isSignedIn() && request.auth.uid == uid && isValidId(creationId);
-        allow list: if isSignedIn() && request.auth.uid == uid && existing().ownerUid == request.auth.uid;
+        allow list: if isSignedIn() && request.auth.uid == uid;
         allow create: if isVerifiedOwner(uid) &&
           isValidId(creationId) &&
           isValidAiCreationRecord(incoming(), uid, creationId) &&
@@ -242,6 +862,32 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'prompt', 'summary', 'updatedAt']);
         allow delete: if isVerifiedOwner(uid) && isValidId(creationId);
+      }
+
+      match /letterheads/{letterheadId} {
+        allow get: if isSignedIn() && request.auth.uid == uid && isValidId(letterheadId);
+        allow list: if isSignedIn() && request.auth.uid == uid;
+        allow create: if isVerifiedOwner(uid) &&
+          isValidId(letterheadId) &&
+          isValidLetterheadMemoryRecord(incoming(), uid, letterheadId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid) &&
+          isValidId(letterheadId) &&
+          isValidLetterheadMemoryRecord(incoming(), uid, letterheadId) &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'memoryType', 'memoryTitle', 'isPinned', 'templateStyle', 'paperSize',
+            'accentColor', 'organizationName', 'subtitle', 'tagline', 'address',
+            'phone', 'email', 'website', 'refPrefix', 'refNo', 'letterDate',
+            'recipient', 'subject', 'body', 'signatoryName', 'signatoryTitle',
+            'footerNote', 'watermarkText', 'showWatermark', 'showRuledLines',
+            'layers', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidId(letterheadId);
       }
     }
   }

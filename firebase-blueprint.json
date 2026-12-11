@@ -1,17 +1,61 @@
 {
   "entities": {
     "UserProfile": {
-      "title": "User Profile",
-      "description": "Private authenticated studio owner profile isolated per user UID.",
+      "title": "User Profile & Access Status",
+      "description": "Authenticated user account metadata, role (admin/moderator/user), granular staff permissions, and approval waiting-list status.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "email": { "type": "string", "format": "email", "maxLength": 200 },
         "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["admin", "moderator", "user"] },
+        "approvalStatus": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "adminPermissions": { "type": "object" },
+        "managedByUid": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "role",
+        "approvalStatus",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteConfig": {
+      "title": "Live Global Studio Site Configuration",
+      "description": "Admin-managed live configuration controlling visible features, custom tools, update popups, and studio branding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 40 },
+        "disabledFeatureIds": { "type": "array" },
+        "disabledModuleIds": { "type": "array" },
+        "customFeatures": { "type": "array" },
+        "announcement": { "type": "object" },
+        "shopBranding": { "type": "object" },
+        "updatedByEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "disabledFeatureIds",
+        "disabledModuleIds",
+        "customFeatures",
+        "announcement",
+        "shopBranding",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "StudioWorkspace": {
       "title": "Studio Workspace",
@@ -116,12 +160,203 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerUid", "kind", "model", "title", "prompt", "summary", "createdAt", "updatedAt"]
+    },
+    "LetterheadMemoryRecord": {
+      "title": "Pad & Letterhead Memory Record",
+      "description": "Saved pad/letterhead brand presets and composed official letter drafts owned by the studio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memoryType": { "type": "string", "enum": ["header_preset", "letter_draft", "blank_pad"] },
+        "memoryTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "isPinned": { "type": "boolean" },
+        "templateStyle": { "type": "string", "enum": ["classic_ruled", "modern_band", "executive_minimal", "govt_official", "custom_canvas"] },
+        "paperSize": { "type": "string", "enum": ["A4", "A5"] },
+        "accentColor": { "type": "string", "maxLength": 24 },
+        "organizationName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 220 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 140 },
+        "website": { "type": "string", "maxLength": 140 },
+        "refPrefix": { "type": "string", "maxLength": 40 },
+        "refNo": { "type": "string", "maxLength": 80 },
+        "letterDate": { "type": "string", "maxLength": 40 },
+        "recipient": { "type": "string", "maxLength": 600 },
+        "subject": { "type": "string", "maxLength": 300 },
+        "body": { "type": "string", "maxLength": 15000 },
+        "signatoryName": { "type": "string", "maxLength": 120 },
+        "signatoryTitle": { "type": "string", "maxLength": 120 },
+        "footerNote": { "type": "string", "maxLength": 300 },
+        "watermarkText": { "type": "string", "maxLength": 80 },
+        "showWatermark": { "type": "boolean" },
+        "showRuledLines": { "type": "boolean" },
+        "layers": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "memoryType",
+        "memoryTitle",
+        "isPinned",
+        "templateStyle",
+        "paperSize",
+        "accentColor",
+        "organizationName",
+        "subtitle",
+        "tagline",
+        "address",
+        "phone",
+        "email",
+        "website",
+        "refPrefix",
+        "refNo",
+        "letterDate",
+        "recipient",
+        "subject",
+        "body",
+        "signatoryName",
+        "signatoryTitle",
+        "footerNote",
+        "watermarkText",
+        "showWatermark",
+        "showRuledLines",
+        "layers",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPresence": {
+      "title": "User Live Presence & 24h Activity",
+      "description": "Real-time online status, lastSeenMs, and bounded 24h-48h active session intervals per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "isOnline": { "type": "boolean" },
+        "lastSeenMs": { "type": "number" },
+        "currentSessionStartMs": { "type": "number" },
+        "sessions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "isOnline",
+        "lastSeenMs",
+        "currentSessionStartMs",
+        "sessions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserActivityLog": {
+      "title": "Admin-Only User Activity & File Audit Log",
+      "description": "Immutable silent audit log of tools opened, sections used, files uploaded, exports/downloads, prints, and AI/cloud actions per user account. Readable exclusively by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "tool_open",
+            "feature_click",
+            "file_upload",
+            "export_download",
+            "print",
+            "ai_action",
+            "cloud_save"
+          ]
+        },
+        "moduleId": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "moduleName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "section": { "type": "string", "maxLength": 140 },
+        "actionTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "details": { "type": "string", "maxLength": 600 },
+        "fileName": { "type": "string", "maxLength": 260 },
+        "fileType": { "type": "string", "maxLength": 100 },
+        "fileSizeBytes": { "type": "number" },
+        "clientTimeIso": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "userEmail",
+        "category",
+        "moduleId",
+        "moduleName",
+        "section",
+        "actionTitle",
+        "details",
+        "fileName",
+        "fileType",
+        "fileSizeBytes",
+        "clientTimeIso",
+        "createdAt"
+      ]
+    },
+    "MemberInvite": {
+      "title": "Staff-Scoped Member Invite & Auto-Approval",
+      "description": "Pre-registered Gmail invite created by Main Owner or a permitted delegated Admin/Moderator so newly added members are automatically approved and strictly scoped to the staff member who added them.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "emailLower": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 300 },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "addedByEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["active", "claimed", "revoked"] },
+        "claimedUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "email",
+        "emailLower",
+        "displayName",
+        "note",
+        "addedByUid",
+        "addedByEmail",
+        "status",
+        "claimedUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user account metadata accessible only to the owning authenticated user."
+      "description": "User account profile & approval status accessible to the owning user, Main Owner (rarobiulalom@gmail.com), and strictly to a permitted delegated Admin/Moderator ONLY for regular members with matching managedByUid."
+    },
+    "/memberInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/MemberInvite" },
+      "description": "Staff-created member Gmail invites scoped to addedByUid, readable by the invited verified user on sign-in for automatic approval."
+    },
+    "/users/{uid}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UserActivityLog" },
+      "description": "Append-only user activity & file upload audit logs. Users can only create records for their own uid; only Admin (rarobiulalom@gmail.com) can read, list, or delete."
+    },
+    "/userPresence/{uid}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Real-time online presence and 24-hour active session intervals readable by owner and Admin."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Publicly readable live site feature flags, custom cards, update popup announcements, and branding managed strictly by Admin."
     },
     "/studios/{uid}": {
       "schema": { "$ref": "#/entities/StudioWorkspace" },
@@ -138,6 +373,10 @@
     "/studios/{uid}/aiCreations/{creationId}": {
       "schema": { "$ref": "#/entities/AiCreationRecord" },
       "description": "Saved AI prompt, transcript, and research notes belonging to studio {uid}."
+    },
+    "/studios/{uid}/letterheads/{letterheadId}": {
+      "schema": { "$ref": "#/entities/LetterheadMemoryRecord" },
+      "description": "Saved pad/letterhead presets and letter draft memories belonging to studio {uid}."
     }
   }
 }

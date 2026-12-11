@@ -34,6 +34,7 @@ export const ThreeStudioSceneModule: React.FC = () => {
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('hero');
   const [hudVisible, setHudVisible] = useState(true);
   const [customTextureUrl, setCustomTextureUrl] = useState<string | null>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   // Refs synced into the isolated Three.js runtime loop without tearing down WebGL
   const modelIdRef = useRef(modelId);
@@ -138,18 +139,29 @@ export const ThreeStudioSceneModule: React.FC = () => {
     const width = container.clientWidth || 960;
     const height = container.clientHeight || 580;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'default',
+      });
+    } catch {
+      setWebglError('এই ডিভাইসে 3D WebGL সাপোর্ট চালু নেই — অন্য স্টুডিও টুলগুলো স্বাভাবিকভাবে ব্যবহার করতে পারবেন।');
+      return;
+    }
     const gl = renderer.getContext();
+    if (!gl) {
+      renderer.dispose();
+      setWebglError('এই ডিভাইসে 3D WebGL সাপোর্ট চালু নেই — অন্য স্টুডিও টুলগুলো স্বাভাবিকভাবে ব্যবহার করতে পারবেন।');
+      return;
+    }
     const dbgInfo = gl.getExtension('WEBGL_debug_renderer_info');
     const rendererStr = dbgInfo
       ? String(gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL) || '')
       : '';
     const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(rendererStr);
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isSoftwareGl ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1.5 : 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -270,17 +282,27 @@ export const ThreeStudioSceneModule: React.FC = () => {
     requestRenderRef.current = triggerRender;
     controls.addEventListener('change', triggerRender);
 
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = Math.max(1, entry.contentRect.width);
-        const h = Math.max(1, entry.contentRect.height);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-        dirty = true;
-      }
-    });
-    ro.observe(container);
+    const handleResize = (w: number, h: number) => {
+      camera.aspect = Math.max(1, w) / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(Math.max(1, w), Math.max(1, h));
+      dirty = true;
+    };
+
+    let ro: ResizeObserver | null = null;
+    const onWindowResize = () => {
+      handleResize(container.clientWidth || 960, container.clientHeight || 580);
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          handleResize(entry.contentRect.width, entry.contentRect.height);
+        }
+      });
+      ro.observe(container);
+    } else {
+      window.addEventListener('resize', onWindowResize);
+    }
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
@@ -346,7 +368,11 @@ export const ThreeStudioSceneModule: React.FC = () => {
 
     return () => {
       cancelAnimationFrame(rafId);
-      ro.disconnect();
+      if (ro) {
+        ro.disconnect();
+      } else {
+        window.removeEventListener('resize', onWindowResize);
+      }
       controls.removeEventListener('start', cancelFly);
       controls.removeEventListener('change', triggerRender);
       controls.dispose();
@@ -414,13 +440,19 @@ export const ThreeStudioSceneModule: React.FC = () => {
 
       {/* Canvas Wrapper (Canvas mount is strictly isolated from HUD overlays, NO backdrop-blur) */}
       <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-[#0f172a] dark:border-slate-800">
-        <div
-          ref={mountRef}
-          className="h-[540px] sm:h-[620px] w-full cursor-grab active:cursor-grabbing"
-        />
+        {webglError ? (
+          <div className="flex h-[320px] flex-col items-center justify-center p-6 text-center text-slate-200">
+            <p className="text-sm font-semibold">{webglError}</p>
+          </div>
+        ) : (
+          <div
+            ref={mountRef}
+            className="h-[540px] sm:h-[620px] w-full cursor-grab active:cursor-grabbing"
+          />
+        )}
 
         {/* Single Collapsible Bottom Control Dock */}
-        {hudVisible && (
+        {hudVisible && !webglError && (
           <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex w-[94%] max-w-4xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/95 px-3.5 py-2.5 text-xs text-slate-100 shadow-lg">
             {/* Hero Rig Switcher */}
             <div className="flex items-center gap-1 rounded-lg bg-slate-800 p-1">

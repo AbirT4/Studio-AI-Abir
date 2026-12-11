@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calculator,
   Check,
   Cloud,
   Copy,
+  FileDown,
   FileText,
   HardDrive,
   ImagePlus,
+  Loader2,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   Save,
   Sparkles,
@@ -21,10 +24,12 @@ import {
   CustomerProfile,
   CVData,
   CvTemplateMode,
+  IncomingQrPayload,
   NidOcrData,
   PosLineItem,
   PosTransaction,
   PrintJobPayload,
+  ProcessedPhotoAsset,
   ShopProfile,
   UtilityTabId,
 } from '../../types/studio';
@@ -36,13 +41,23 @@ import {
   saveInvoiceToCloud,
 } from '../../utils/firebaseClient';
 import { saveInvoiceToSql } from '../../utils/geminiApiClient';
+import { exportCvDataToA4Pdf } from '../../utils/documentPdfExport';
 import { CashMemoPrintableSheet, CvPrintableSheet } from '../print/PrintableTemplates';
+import { lazyWithRetry } from '../../utils/modulePreloader';
+
+const QrCodeGeneratorPanel = lazyWithRetry(() =>
+  import('./QrCodeGeneratorPanel').then((m) => ({
+    default: m.QrCodeGeneratorPanel,
+  }))
+);
 
 interface ShopUtilitiesModuleProps {
   activeSubTab: UtilityTabId;
   onChangeSubTab: (tab: UtilityTabId) => void;
   importedCvPhoto: string | null;
+  processedPhotos?: ProcessedPhotoAsset[];
   onTriggerPrint: (payload: PrintJobPayload) => void;
+  onAddQrToLetterhead?: (qr: IncomingQrPayload) => void;
   cloudUser: CloudUserInfo | null;
   isFirebaseConfigured: boolean;
   onOpenFirebaseSettings: () => void;
@@ -102,7 +117,9 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
   activeSubTab,
   onChangeSubTab,
   importedCvPhoto,
+  processedPhotos = [],
   onTriggerPrint,
+  onAddQrToLetterhead,
   cloudUser,
   isFirebaseConfigured,
   onOpenFirebaseSettings,
@@ -118,6 +135,7 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
   const [selectedProfileId, setSelectedProfileId] = useState<string>('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSavedToast, setProfileSavedToast] = useState(false);
+  const [exportingCvPdf, setExportingCvPdf] = useState(false);
   const cvPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -125,6 +143,12 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
       setCv((prev) => ({ ...prev, photoUrl: importedCvPhoto }));
     }
   }, [importedCvPhoto]);
+
+  useEffect(() => {
+    if (!cv.photoUrl && processedPhotos.length > 0) {
+      setCv((prev) => (prev.photoUrl ? prev : { ...prev, photoUrl: processedPhotos[0].dataUrl }));
+    }
+  }, [processedPhotos, cv.photoUrl]);
 
   const applyNidOcrToCv = useCallback((ocr: NidOcrData) => {
     setCv((prev) => ({
@@ -275,12 +299,18 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
   const [shopProfile, setShopProfile] = useState<ShopProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_SHOP_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.shopName && String(parsed.shopName).startsWith('StudioJoly')) {
+          return { ...parsed, shopName: 'ABIR STUDIO AI' };
+        }
+        return parsed;
+      }
     } catch {
       // ignore storage errors
     }
     return {
-      shopName: 'AbirStudio AI - Digital Studio Suite',
+      shopName: 'ABIR STUDIO AI',
       tagline: 'Computer Compose · Studio Photography · Online Services',
       address: 'Station Road, Dhaka-1200, Bangladesh',
       phone: '+880 1700-000000',
@@ -456,7 +486,7 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => onChangeSubTab('cv')}
@@ -492,6 +522,18 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
           >
             <Receipt className="h-3.5 w-3.5" />
             POS Cash Memo
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeSubTab('qr')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap ${
+              activeSubTab === 'qr'
+                ? 'bg-[#0F4C81] text-white'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+            }`}
+          >
+            <QrCode className="h-3.5 w-3.5 text-[#F4B400]" />
+            QR Generator
           </button>
         </div>
       </div>
@@ -555,6 +597,41 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
                 </button>
               </div>
             </div>
+
+            {processedPhotos.length > 0 && (
+              <div className="space-y-1.5 rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 dark:border-sky-800/60 dark:bg-sky-950/30">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[#0F4C81] dark:text-[#F4B400]">
+                  <span>Studio Processed Photos (1-Click Place in CV)</span>
+                  <span className="font-mono text-[10px] tabular-nums">
+                    {processedPhotos.length} ready
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  {processedPhotos.map((asset) => {
+                    const isUsed = cv.photoUrl === asset.dataUrl;
+                    return (
+                      <button
+                        key={asset.id}
+                        type="button"
+                        onClick={() => setCv((p) => ({ ...p, photoUrl: asset.dataUrl }))}
+                        title={`Use ${asset.label} in CV`}
+                        className={`relative h-12 w-10 shrink-0 overflow-hidden rounded border cursor-pointer ${
+                          isUsed
+                            ? 'border-[#0F4C81] ring-2 ring-[#0F4C81] dark:border-[#F4B400] dark:ring-[#F4B400]'
+                            : 'border-slate-300 opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={asset.dataUrl}
+                          alt={asset.label}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Saved Customer Profiles */}
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800/50">
@@ -785,16 +862,38 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
                   ? 'Live A4 Bangladeshi Marriage Biodata Preview'
                   : 'Live A4 Bangladeshi Job CV Preview'}
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  onTriggerPrint({ type: 'cv-html', cvData: cv, template: cvTemplate })
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                {cvTemplate === 'biodata' ? 'Print A4 Biodata' : 'Print A4 CV'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={exportingCvPdf}
+                  onClick={async () => {
+                    setExportingCvPdf(true);
+                    try {
+                      await exportCvDataToA4Pdf(cv, cvTemplate);
+                    } finally {
+                      setExportingCvPdf(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F4C81] bg-[#0F4C81]/10 px-3.5 py-2 text-xs font-semibold text-[#0F4C81] hover:bg-[#0F4C81]/20 disabled:opacity-60 dark:border-[#F4B400] dark:bg-[#F4B400]/15 dark:text-[#F4B400] cursor-pointer whitespace-nowrap"
+                >
+                  {exportingCvPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FileDown className="h-3.5 w-3.5" />
+                  )}
+                  {exportingCvPdf ? 'Creating PDF...' : 'Download A4 PDF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTriggerPrint({ type: 'cv-html', cvData: cv, template: cvTemplate })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0c3d68] cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  {cvTemplate === 'biodata' ? 'Print A4 Biodata' : 'Print A4 CV'}
+                </button>
+              </div>
             </div>
             <div className="overflow-auto rounded-lg border border-slate-200 bg-slate-100 p-3 dark:border-slate-700 dark:bg-slate-800/60">
               <div className="shadow-sm">
@@ -1375,6 +1474,23 @@ export const ShopUtilitiesModule: React.FC<ShopUtilitiesModuleProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* ---------------- SUB-TAB 4: BUSINESS & SOCIAL QR GENERATOR ---------------- */}
+      {activeSubTab === 'qr' && (
+        <Suspense
+          fallback={
+            <div className="flex min-h-[220px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-6 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+              <Loader2 className="h-4 w-4 animate-spin text-[#0F4C81] dark:text-[#F4B400]" />
+              <span>QR স্টুডিও লোড হচ্ছে...</span>
+            </div>
+          }
+        >
+          <QrCodeGeneratorPanel
+            shopProfile={shopProfile}
+            onAddQrToLetterhead={onAddQrToLetterhead}
+          />
+        </Suspense>
       )}
     </div>
   );
